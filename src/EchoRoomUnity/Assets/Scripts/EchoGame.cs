@@ -25,7 +25,15 @@ public partial class EchoGame : MonoBehaviour {
     bool ThirdPerson {get{return InCombat;}}
     bool PointerFree {get{return Input.GetKey(KeyCode.LeftAlt)||Input.GetKey(KeyCode.RightAlt);}}
     float ToBoss {get{return (game.core-game.pos).Angle*Mathf.Rad2Deg+90;}}
-    float Heading {get{return locked?ToBoss+orbit:yaw;}}
+    float FocusDirection {
+        get{
+            if(!game.PortalVisible)return ToBoss;
+            float source=(game.origin-game.pos).Angle*Mathf.Rad2Deg;
+            float exit=(game.portal-game.pos).Angle*Mathf.Rad2Deg;
+            return Mathf.LerpAngle(source,exit,game.BlinkBlend)+90;
+        }
+    }
+    float Heading {get{return locked?FocusDirection+orbit:yaw;}}
     static Point Forward(float degrees){return Point.Dir((degrees-90)*Mathf.Deg2Rad);}
     void Capture(bool value){
         if(value==captured&&(!value||Cursor.lockState==CursorLockMode.Locked))return;
@@ -50,12 +58,12 @@ public partial class EchoGame : MonoBehaviour {
     }
     Point Relative(Point axes){
         if(!ThirdPerson)return axes;
-        float direction=locked?ToBoss:yaw;
+        float direction=locked?FocusDirection:yaw;
         return Forward(direction)*(-axes.y)+Forward(direction+90)*axes.x;
     }
     void FollowCamera(){
         Vector3 player=ArenaMesh.World(game.pos,0);
-        Vector3 boss=ArenaMesh.World(game.core,0);
+        Vector3 boss=ArenaMesh.World(game.CameraTarget,0);
         Quaternion turn=Quaternion.Euler(0,Heading,0);
         Vector3 forward=turn*Vector3.forward;
         float range=(boss-player).magnitude;
@@ -75,6 +83,11 @@ public partial class EchoGame : MonoBehaviour {
         float obstruction=Mathf.Clamp01(behind)*Mathf.Clamp01(2.9f-side)*Mathf.Clamp01(5-range);
         float angle=Mathf.Lerp(pitch,Mathf.Max(pitch,63),obstruction);
         focus.y=(locked?1.38f:1.08f)+game.lift*ArenaMesh.Unit*.23f;
+        float rise=game.pose.height*ArenaMesh.Unit;
+        if(locked){
+            distance+=rise*.74f;
+            focus.y+=rise*.28f;
+        }
         view.fieldOfView=60;
         view.transform.rotation=Quaternion.Euler(angle,Heading,0);
         view.transform.position=focus-view.transform.forward*distance;
@@ -147,12 +160,19 @@ public partial class EchoGame : MonoBehaviour {
         if(muted||!speaker)return;
         AudioClip clip;
         if(!clips.TryGetValue(cue,out clip)){
-            float hz=cue=="roll"?184:cue=="jump"?330:cue=="land"?96:cue=="empty"?120:cue=="shot"?460:cue=="bell"?1046:cue=="hurt"?145:cue=="phase"?110:cue=="tick"?1500:cue=="crit"?880:cue=="jam"?230:640;
-            float length=cue=="bell"?.8f:cue=="phase"?.42f:cue=="shot"||cue=="tick"?.045f:.17f;
+            float hz=cue=="chime"?784:cue=="skip"?290:cue=="roll"?184:cue=="jump"?330:cue=="land"?96:cue=="empty"?120:cue=="shot"?460:cue=="bell"?1046:cue=="hurt"?145:cue=="phase"?110:cue=="tick"?1500:cue=="crit"?880:cue=="jam"?230:640;
+            float length=cue=="chime"?.62f:cue=="bell"?.8f:cue=="phase"?.42f:cue=="shot"||cue=="tick"?.045f:.17f;
             int count=(int)(22050*length);float[] samples=new float[count];
             for(int i=0;i<count;i++){
                 float u=i/(float)count,t=i/22050f;
                 samples[i]=Mathf.Sin(2*Mathf.PI*hz*t*(cue=="bell"?1:cue=="dash"||cue=="restore"||cue=="jump"?1+u:1-.42f*u))*(1-u)*(1-u)*.18f;
+            }
+            if(cue=="chime"){
+                for(int i=0;i<count;i++){
+                    float t=i/22050f;
+                    float a=2*Mathf.PI*hz*t;
+                    samples[i]=.16f*Mathf.Exp(-6*t)*(Mathf.Sin(a)+.48f*Mathf.Sin(a*2.73f)+.2f*Mathf.Sin(a*4.12f));
+                }
             }
             clip=AudioClip.Create(cue,count,1,22050,false);clip.SetData(samples,0);clips.Add(cue,clip);
         }
@@ -203,7 +223,7 @@ public partial class EchoGame : MonoBehaviour {
             if(a==null||a.version!=1||a.duration<30||a.duration>120||a.records==null||a.records.Count<1||a.records.Count>7)throw new InvalidDataException();
             foreach(Record r in a.records){
                 if(r==null||r.effect< -1||r.effect>9||r.frames==null||r.frames.Count<1||r.frames.Count>a.duration*60)throw new InvalidDataException();
-                foreach(Frame f in r.frames)if(!((a.roaming?f.x>=-182&&f.x<=1142&&f.y>=-102&&f.y<=742&&Math.Abs(f.bossAt.x-480)<=600&&Math.Abs(f.bossAt.y-320)<=360:f.x>=42&&f.x<=918&&f.y>=42&&f.y<=598)&&Math.Abs(f.aim)<100&&f.lift>=0&&f.lift<=Battle.JumpPeak&&f.rollFrame>=0&&f.rollFrame<=Battle.RollTime&&Math.Abs(f.rollAngle)<100))throw new InvalidDataException();
+                foreach(Frame f in r.frames)if(!((a.roaming?f.x>=-182&&f.x<=1142&&f.y>=-102&&f.y<=742&&Math.Abs(f.bossAt.x-480)<=600&&Math.Abs(f.bossAt.y-320)<=360:f.x>=42&&f.x<=918&&f.y>=42&&f.y<=598)&&Math.Abs(f.aim)<100&&f.lift>=0&&f.lift<=Battle.JumpPeak&&f.rollFrame>=0&&f.rollFrame<=Battle.RollTime&&Math.Abs(f.rollAngle)<100&&f.bossPose.Valid))throw new InvalidDataException();
             }
             if(a.records.Count==7||a.records[a.records.Count-1].reason=="win")a.records.RemoveAt(a.records.Count-1);
             mobileRun=a.roaming;rules.loopDuration=a.duration;history.Clear();history.AddRange(a.records);Next();

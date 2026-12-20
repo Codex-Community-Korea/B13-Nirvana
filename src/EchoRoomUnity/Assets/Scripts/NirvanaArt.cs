@@ -199,31 +199,105 @@ public sealed partial class ArenaMesh {
         }
         Rod(hub+V(0,0,2),hub+V(Mathf.Sin(time),Mathf.Cos(time),.05f)*radius*1.12f,2.3f,.07f,Trim,6);
     }
+    BossPose replayPose;
+    Point replayTarget, rootStep;
+    void TimeGate(Point p,float open,float turn,int color){
+        if(open<=0)return;
+        Place(p,0,-Mathf.PI*.5f);
+        float radius=54*open;
+        Ring(p,radius,4,2.5f,color,36);
+        for(int i=0;i<12;i++){
+            float angle=i*Tau/12+turn;
+            Vector3 inner=Polar(radius*.7f,5,angle);
+            Vector3 outer=Polar(radius,5,angle);
+            Rod(inner,outer,1.7f,1.1f,color,4);
+            float height=(i%3==0?101:48)*open;
+            Vector3 firefly=Polar(radius,height*(.68f+.26f*Mathf.Sin(angle*3+anim*.15f)),angle);
+            Rod(firefly-Vector3.up*(12*open),firefly,.22f,1.4f,color,4);
+            Orb(firefly,1.6f,2.4f,0xfff3cf,5);
+        }
+        Rod(V(0,4,0),Polar(radius,4,turn*3),2,.6f,color,4);
+    }
+    void TraceMotion(Battle b){
+        if(b.PortalVisible){
+            float open=Mathf.Clamp01((46-b.age)/10f);
+            TimeGate(b.portal,open,-b.age*.048f,Gold);
+            TimeGate(b.origin,Mathf.Clamp01((36-b.age)/10f),b.age*.055f,Violet);
+        }
+        if(b.pattern==Art.Hunt&&b.age<=b.beat){
+            for(int i=0;i<30;i++){
+                Point q=b.EchoTrail(i/30f);
+                Box(q.x,q.y,4,3,3,1,Violet);
+            }
+        }
+        if(b.pattern==Art.Reverse&&b.age<b.beat){
+            int start=b.frame-b.age-1;
+            int last=Mathf.Min(b.age,61);
+            for(int i=0;i<last;i+=3){
+                Point q=b.record.frames[start+i].bossAt;
+                int color=b.Rewinding?Gold:Violet;
+                Box(q.x,q.y,5,4,4,2,color);
+                if(i%15==0)Ring(q,22,3,1.5f,color,16);
+            }
+        }
+        if(b.pattern==Art.Hand&&b.age>=44&&b.age<b.beat)
+            Ring(b.landing,38,4,1.5f,Gold,24);
+        if(b.pattern==Art.Bell&&b.age<b.beat)
+            Ring(b.landing,53,4,3,Gold,36);
+        if(b.pattern==Art.Feint&&b.age>=b.beat+26&&b.age<b.beat+55)
+            Line(b.core,b.FeintCenter,5,4,Gold);
+    }
     void Warden(Point c,Point weak,bool midnight,bool phase){
+        BossPose motion=isReplay?replayPose:sceneGame==null?default(BossPose):sceneGame.pose;
+        if(motion.vanished)return;
         Shadow(c,49);
-        float aim=sceneGame==null?1.2f:(sceneGame.pos-c).Angle;
-        if(sceneGame!=null&&sceneGame.pattern==Art.Sweep)aim=sceneGame.Blade(Mathf.Clamp((sceneGame.age-sceneGame.beat+15)/48,0,sceneGame.Passes-1));
+        float aim=isReplay?(replayTarget-c).Angle:sceneGame==null?1.2f:(sceneGame.pos-c).Angle;
+        if(!isReplay&&sceneGame!=null&&sceneGame.pattern==Art.Sweep)aim=sceneGame.Blade(Mathf.Clamp((sceneGame.age-sceneGame.beat+15)/48,0,sceneGame.Passes-1));
         float pulse=Mathf.Sin(anim*.056f);
-        float h=3+2*pulse;
+        float h=3+2*pulse+motion.height;
         Place(c,h,aim);
+        Matrix4x4 basePose=model;
+        float curl=Mathf.Clamp01(motion.height/62f);
+        float plant=motion.coil;
+        // Convert ground travel into the boss's local axes. Groups of roots
+        // reach ahead, plant, then push back as the body passes over them.
+        float speed=rootStep.Length;
+        float stride=speed>25?0:Mathf.Clamp01(speed/2f)*(1-curl);
+        Vector3 travel=Quaternion.Inverse(Quaternion.Euler(0,90+aim*Mathf.Rad2Deg,0))
+            *V(rootStep.x,0,-rootStep.y).normalized;
         int trim=phase?0xff8749:Trim;
         int tint=phase?0xffaca4:0xfff9ee;
         for(int i=0;i<20;i++){
             float a=Tau*i/20;
             Vector3 root=Polar(13,49,a),knee=Polar(25,19+5*Mathf.Cos(i*7),a+.16f);
             Vector3 ankle=Polar(39,4,a-.06f),tip=Polar(49+Mathf.Cos(i*15+anim*.04f)*6,0,a+.24f);
+            float flick=Mathf.Sin(anim*.14f+i*2.2f);
+            knee+=Polar(9*plant-6*curl,5*curl,a);
+            ankle+=Polar(14*plant-16*curl,8*curl,a);
+            tip+=Polar(22*plant-26*curl,(14+7*flick)*curl,a);
+            float step=anim*.31f+i*2.4f;
+            float lift=Mathf.Max(0,Mathf.Cos(step));
+            Vector3 push=(travel*(14*Mathf.Sin(step))+Vector3.up*(13*lift))*stride;
+            tip+=push;ankle+=push*.82f;knee+=push*.46f;
+            root.y-=13*plant;
             Rod(root,knee,6,4.3f,0x563e36,5);
             Rod(knee,ankle,4.5f,2.3f,0x715045,5);
             Rod(ankle,tip,2.5f,.1f,0x412e31,5);
         }
+        model=basePose*Matrix4x4.TRS(Vector3.zero,Quaternion.Euler(motion.lean*.35f,0,motion.bank*.4f),V(1+.13f*plant,1-.24f*plant,1+.13f*plant));
         Band(2,13,37,31,55,18,14,tint,.15f,10,0,0,28);
         Band(2,31,32,25,69,16,14,tint,.12f,10,0,0,26);
+        model=model*Matrix4x4.Translate(Vector3.up*54)*Matrix4x4.Rotate(Quaternion.Euler(motion.lean*.65f,0,motion.bank*.6f))*Matrix4x4.Translate(Vector3.down*54);
         Band(2,53,25,21,85,13,12,tint,.12f,9);
         Band(2,69,28,19,90,12,11,tint,.12f,9);
         Band(2,81,19,16,94,9,8,tint);
         for(int j=-1;j<=1;j+=2){
             float angle=j*(1.2f+.2f*pulse);
             Vector3 shoulder=V(16*j,73,1),elbow=V(36*j,60+12*j+4*pulse,3),wrist=V(51*j,60+19*j+7*pulse,14);
+            float reach=motion.arms;
+            elbow=Vector3.Lerp(elbow,V(36*j,87,2),reach);
+            wrist=Vector3.Lerp(wrist,V(44*j,111,10),reach);
+            wrist.z+=motion.lean*.54f;
             Rod(shoulder,elbow,7,4,Black);
             Rod(elbow,wrist,4.6f,3.7f,0x5c4337);
             Rod(Vector3.Lerp(elbow,wrist,.72f),wrist,5,4.5f,Brass);
@@ -233,7 +307,11 @@ public sealed partial class ArenaMesh {
                 Rod(wrist,knuckle,2.4f,1.6f,0x624438,6);
                 Rod(knuckle,nail,1.65f,.1f,0x382627,5);
             }
+            Matrix4x4 torso=model;
+            float swing=motion.bank*1.5f+motion.arms*j*19;
+            model=torso*Matrix4x4.Translate(wrist)*Matrix4x4.Rotate(Quaternion.Euler(-motion.lean*1.4f,0,-swing))*Matrix4x4.Translate(-wrist);
             Bell(wrist,2.6f,12+4*pulse);
+            model=torso;
             Bell(V(16*j,76,13),2.1f,15-6*j);
             for(int i=0;i<4;i++){
                 Vector3 stem=V(6*j,94,0),branch=V((13+3*i)*j,100+Mathf.Cos(i*2)*6,1);
@@ -257,9 +335,15 @@ public sealed partial class ArenaMesh {
         }
         Bell(V(0,68,20),5,6);
         Bell(V(0,82,17),2.1f,5);
-        Dial(V(0,102,-4),30,.86f+.65f*Mathf.Sin(anim*.018f),trim);
+        float needle=.86f+.65f*Mathf.Sin(anim*.018f);
+        if(!isReplay&&sceneGame!=null&&sceneGame.pattern!=Art.None){
+            float windup=Mathf.Clamp01(sceneGame.age/(float)sceneGame.beat);
+            needle=Mathf.Lerp(-1.66f,1.66f,windup);
+            if(sceneGame.Rewinding)needle=-needle;
+        }
+        Dial(V(0,102,-4),30,needle,trim);
         // A floating sigil tracks the actual damage multiplier.
-        Place(weak,midnight?61:38,aim);
+        Place(weak,(midnight?61:38)+motion.height,aim);
         float size=midnight?14:7;
         Orb(Vector3.zero,size,size*1.3f,0xffba28);
         for(int i=0;i<4;i++){

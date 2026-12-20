@@ -29,10 +29,11 @@ public struct Frame {
     public float x,y,aim,lift,rollAngle;
     public bool tracking;
     public Point bossAt;
+    public BossPose bossPose;
     public int rollFrame;
     public bool fire,dash;
     public Point Pos {get{return new Point(x,y);}}
-    public Frame(Point p,float a,bool shot,bool quick){x=p.x;y=p.y;aim=a;fire=shot;dash=quick;tracking=false;bossAt=Battle.Boss;lift=rollAngle=0;rollFrame=0;}
+    public Frame(Point p,float a,bool shot,bool quick){x=p.x;y=p.y;aim=a;fire=shot;dash=quick;tracking=false;bossAt=Battle.Boss;bossPose=new BossPose();lift=rollAngle=0;rollFrame=0;}
 }
 [Serializable]
 public class Record {
@@ -211,9 +212,9 @@ public partial class Battle {
             pos+=Point.Dir(rollAngle)*speed;
         }else if(move.Length>0)pos+=Point.Dir(move.Angle)*(rules.move/60f);
         pos=Bounds(pos,42);
-        if((pos-core).Length<60)pos=core+Point.Dir((pos-core).Angle)*60;
+        if(!InFlight&&(pos-core).Length<60)pos=core+Point.Dir((pos-core).Angle)*60;
         aim=(target-pos).Angle;
-        Frame body=Body;body.bossAt=core;body.tracking=tracking;
+        Frame body=Body;body.bossAt=core;body.bossPose=pose;body.tracking=tracking;
         body.fire=trigger&&rollFrame==0&&frame>=next;
         record.frames.Add(body);
     }
@@ -238,7 +239,7 @@ public partial class Battle {
         }
         Stats();
         if(!midnight&&frame>=Limit-(8+2*buff[7])*60){
-            midnight=true;pattern=Art.None;shots.RemoveAll(s=>s.owner<0);
+            midnight=true;pattern=Art.None;pose=new BossPose();shots.RemoveAll(s=>s.owner<0);
             foreach(Echo e in echoes)if(!e.ended&&e.jam>0)Restore(e);
             Stats();Say("자정   ·   코어 노출   ×"+(2+buff[8]));Play("bell");
         }
@@ -268,6 +269,7 @@ public partial class Battle {
             if(e.hp<=0||(s.pos-e.pos).Length>=(e.Turret?20:16)||(s.pierced!=null&&s.pierced.Contains(e)))continue;
             e.hp-=baseDamage;if(s.pierced==null)return true;s.pierced.Add(e);
         }
+        if(pose.vanished)return false;
         bool critical=(s.pos-weak).Length<(midnight?46:16);
         Point d=s.pos-core;
         if(!critical&&(d.Length>51||(midnight&&d.x*s.v.x+d.y*s.v.y<0)))return false;

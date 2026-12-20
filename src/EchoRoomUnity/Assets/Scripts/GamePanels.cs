@@ -91,11 +91,11 @@ public partial class EchoGame {
         Point dir=Forward(yaw);
         Point delta=game.core-game.pos;
         float along=Mathf.Clamp(dir.x*delta.x+dir.y*delta.y,95,370);
-        Point target=locked?game.core:game.pos+dir*along;
-        Vector3 screen=view.WorldToScreenPoint(ArenaMesh.World(target,locked?63:26));
+        Point target=locked?game.CameraTarget:game.pos+dir*along;
+        Vector3 screen=view.WorldToScreenPoint(ArenaMesh.World(target,locked?63+game.pose.height:26));
         float x=screen.x/scale-left,y=height-screen.y/scale;
         int tint=locked?Yellow:Light;
-        if(screen.z>0&&x>-left+18&&x<1084&&y>height*.1f+20&&y<height-24){
+        if(!(locked&&game.pose.vanished)&&screen.z>0&&x>-left+18&&x<1084&&y>height*.1f+20&&y<height-24){
             for(int i=-1;i<=1;i+=2){
                 Fill(x+10*i-4,y-1,8,2,tint);
                 Fill(x-1,y+10*i-4,2,8,tint);
@@ -109,7 +109,11 @@ public partial class EchoGame {
             p=Battle.Boss+(p-Battle.Boss)*(1/game.Scale);
             Fill(u+3+p.x*.1875f-size/2,z+3+p.y*.1875f-size/2,size,size,color);
         }
-        Dot(game.core,game.roaming?12:17,Purple);Dot(game.weak,5,Yellow);
+        if(!game.pose.vanished){
+            Dot(game.core,game.roaming?12:17,Purple);
+            Dot(game.weak,5,Yellow);
+        }
+        if(game.PortalVisible)Dot(game.portal,9,Yellow);
         if(game.pattern==Art.Past||game.pattern==Art.Hand||game.pattern==Art.Hunt)Dot(game.anchor,7,Hot);
         foreach(Enemy e in game.enemies)Dot(e.pos,6,Hot);
         foreach(Shot shot in game.shots)if(shot.owner<0)Dot(shot.pos,2,shot.owner==-2?Hot:0xffb869);

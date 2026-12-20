@@ -261,15 +261,21 @@ public sealed partial class ArenaMesh {
         int t=b.age,wait=b.beat-t;
         int warn=wait<=12?Gold:0xff7255;
         if(b.pattern==Art.None)return;
+        TraceMotion(b);
         if(wait>0)Arc(c,79,-Mathf.PI/2,Mathf.PI*2*t/b.beat,4,Gold,false);
         switch(b.pattern){
             case Art.Hand:
                 Zone(p,Battle.HandRadius,wait,warn);
                 if(wait>0){
                     Line(c,p,4,3,Gold);
-                    float top=12+Mathf.Clamp01(wait/14f)*134;
-                    Box(p.x,p.y,top,12,12,Mathf.Min(92,top),Gold,b.facing);
-                    Box(p.x,p.y,top+6,27,27,7,White,b.facing);
+                    // The last tick closes at twelve. Keep the sight line to the vault clear.
+                    float elapsed=t/(float)b.beat;
+                    for(int j=0;j<12;j++){
+                        Point mark=Point.Dir(b.Wedge(j));
+                        Line(p+mark*(j%3==0?83:94),p+mark*109,4,j%3==0?4:2,j<elapsed*12?Gold:0xc67265);
+                    }
+                    Point hand=Point.Dir(Tau*elapsed-Mathf.PI/2);
+                    Line(p-hand*17,p+hand*93,5,3,wait<=12?White:Gold);
                 }
                 break;
             case Art.Past:
@@ -278,7 +284,7 @@ public sealed partial class ArenaMesh {
                 break;
             case Art.Feint:
                 if(t<b.beat+28)Zone(c,155,wait,warn);
-                else Zone(c,256,wait+59,Gold);
+                else Zone(b.FeintCenter,256,wait+59,Gold);
                 break;
             case Art.Sweep:{
                 int pass=Mathf.Clamp((t-b.beat+15)/48,0,b.Passes-1);
@@ -417,7 +423,10 @@ public sealed partial class ArenaMesh {
     }
     void Replay(List<Record> past,int f,bool three,Battle b){
         List<Frame> last=past[past.Count-1].frames;
-        Point center=b.roaming?last[Math.Min(f,last.Count-1)].bossAt:Battle.Boss;
+        Frame current=last[Math.Min(f,last.Count-1)];
+        replayPose=current.bossPose;replayTarget=current.Pos;
+        if(f>0&&f<last.Count)rootStep=current.bossAt-last[f-1].bossAt;
+        Point center=b.roaming?current.bossAt:Battle.Boss;
         Titan(f,false,false,center+Point.Dir(f*Math.PI/360+Math.PI/2)*49,three,center);
         for(int i=0;i<past.Count;i++){
             List<Frame> tape=past[i].frames;
@@ -435,6 +444,9 @@ public sealed partial class ArenaMesh {
     public void Build(Battle game,bool three,int time,List<Record> replay,bool follow=false){
         vertices.Clear();colors.Clear();triangles.Clear();uvs.Clear();
         sceneGame=game;anim=time;isReplay=replay!=null;
+        rootStep=new Point();
+        if(!isReplay && game!=null && game.record.frames.Count>=2)
+            rootStep=game.core-game.record.frames[game.record.frames.Count-2].bossAt;
         Room(time,game!=null&&game.phase,three,follow,game==null?1:game.Scale);
         if(replay!=null)Replay(replay,time,three,game);
         else if(game!=null)DrawBattle(game,three);
