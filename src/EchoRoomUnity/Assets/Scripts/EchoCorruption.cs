@@ -141,7 +141,7 @@ public partial class Battle {
         }
         switch(pattern){
             case Art.Pollute:case Art.Consume:
-                if(age>0&&age%(beat/5)==0)Taint(e,14);
+                if(age>0&&age%(beat/5)==0){Taint(e,14);Play("drain");}
                 if(age==beat&&(pos-anchor).Length<=MemoryRadius){
                     if(Dodging){
                         foreach(Echo other in echoes)if(Active(other))other.taint=Math.Max(0,other.taint-10);
@@ -157,11 +157,11 @@ public partial class Battle {
                 if(age==beat){
                     int amount=(crystalHP[0]>0?8:0)+(crystalHP[1]>0?7:0);
                     foreach(Echo other in echoes)Taint(other,amount);
-                    Play("bell");
+                    Play("toll");
                 }
                 break;
             case Art.Chains:
-                if(age==beat){bondLock=4*FPS;foreach(Echo other in echoes)other.bound=false;}
+                if(age==beat){Play("chains");bondLock=4*FPS;foreach(Echo other in echoes)other.bound=false;}
                 break;
         }
     }

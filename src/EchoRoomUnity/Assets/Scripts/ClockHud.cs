@@ -110,16 +110,6 @@ public partial class EchoGame {
             Skill(1170+i*98,y,i,i==1?"SPACE":"SHIFT",i==1?"점프":"구르기",hint,freeze||jump||roll?Muted:enough?Blue:Hot,fill);
         }
     }
-    void CastBar(float y,string title,string detail,float meter,int tint){
-        float frac=Mathf.Clamp01(meter);
-        Fill(286,y-10,530,62,0x180f1c,.93f);
-        Fill(292,y-10,518,1,0x956e52);
-        Fill(344,y+48,462,2,0x5e4341);
-        Fill(344,y+48,462*frac,2,tint);
-        for(int j=0;j<=12;j++)Fill(344+38.5f*j,y+45,1,6,j<=12*frac?tint:0x845c4c);
-        Crest(316,y+20,3,tint,frac);
-        Text(354,y-11,446,title,16,Blue);
-        Text(354,y+12,453,detail,17,tint);
-    }
+
 }
 }

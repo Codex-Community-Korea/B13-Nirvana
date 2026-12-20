@@ -73,7 +73,6 @@ public partial class Battle {
                 huntOffset=start-pivot;
             }
             landing=Bounds(pivot+Point.Dir((portal-pivot).Angle)*72,116);
-            Play("chime");
         }
         if(pattern==Art.Sweep || pattern==Art.Reverse){
             arcAngle=(origin-pivot).Angle;
@@ -85,12 +84,11 @@ public partial class Battle {
         }
     }
     void Blink(){
-        if(age==20)Play("skip");
+        if(age==20)Play("veil");
         pose.coil=Ease(age,9,22)-Ease(age,34,43);
         pose.arms=Ease(age,0,19)-Ease(age,34,44);
         pose.vanished=age>=22 && age<34;
         if(age==28)core=portal;
-        if(age==34)Play("chime");
     }
     void Vault(){
         int launch=beat-31;
@@ -118,7 +116,7 @@ public partial class Battle {
             pose.bank=(tick/48%2==0?1:-1)*cut*21;
             pose.lean=15*cut;
             pose.arms=1-cut;
-            if(age>=beat && tick%48==0)Play("skip");
+            if(age>=beat && tick%48==0)Play("blade");
         }
     }
     void FeintStep(){
@@ -134,7 +132,7 @@ public partial class Battle {
         }
         if(t==26){
             counter=Bounds(pos+Point.Dir((retreat-pos).Angle)*84,116);
-            Play("chime");
+            Play("veil");
         }
         core=t<26?Mix(landing,retreat,Ease(t,1,20)):Mix(retreat,counter,Ease(t,40,55));
         pose.height=32*Arch(Progress(t,1,20));
@@ -156,7 +154,7 @@ public partial class Battle {
             pose.arms=Ease(age,0,80)-Ease(age,beat-12,beat);
             pose.lean=-16*pose.arms;
             pose.coil=.5f*Ease(age,beat-40,beat);
-            if(age==beat-60)Play("chime");
+            if(age==beat-60)Play("pressure");
             return;
         }
         if(Ritual){
@@ -336,7 +334,7 @@ public partial class Battle {
                 Echo e=echoes[i];
                 if(Active(e)&&e.tape.frames.Count>frame+HuntBeat&&(hunt<0||e.tape.frames.Count>echoes[hunt].tape.frames.Count))hunt=i;
             }
-            if(hunt<0){pattern=Art.Past;if(practice==Art.Hunt)Say("남은 잔재 없음 · 과거의 처형으로 전환");}
+            if(hunt<0)pattern=Art.Past;
         }
         beat=Stage==1?66:Stage==2?54:44;
         switch(pattern){
@@ -360,7 +358,8 @@ public partial class Battle {
         }
         if(Ritual)PlanRitual();
         PlanMotion();
-        if(!IsBlink)Play("phase");
+        if(pattern==Art.Ram||pattern==Art.Summon||pattern==Art.Collapse||pattern==Art.Rift)
+            Play("grind");
     }
     // Smooth only the displayed upper body. The weapon, damage and timing
     // remain on the combat clock even during a quick change of direction.
@@ -461,6 +460,7 @@ public partial class Battle {
         if(Exposed&&pattern!=Art.Bell)return;
         if(pattern==Art.None){
             if(rest==28&&frame>100){
+                Play("volley");
                 for(int i=-1;i<=1;i++){
                     Point dir=Point.Dir((pos-core).Angle+i*.27);
                     if(!Obstructed(core,core+dir*48))shots.Add(new Shot{owner=-1,pos=core+dir*48,v=dir*(2.8f*rules.bossSpeed/100)});
@@ -468,7 +468,12 @@ public partial class Battle {
             }
             return;
         }
-        if(age==beat)Play(pattern==Art.Bell?"bell":"land");
+        if(age==beat&&pattern!=Art.Sweep)
+            Play(pattern==Art.Bell?"bell":pattern==Art.Reverse?"rewind":pattern==Art.Stop?"freeze":
+                 pattern==Art.Rift||pattern==Art.Collapse?"rupture":"slam");
+        if(pattern==Art.Feint&&age==beat+59)Play("slam");
+        if(pattern==Art.Rift||pattern==Art.Collapse)
+            for(int i=1;i<(pattern==Art.Rift?5:12);i++)if(age==Delay(i))Play("land");
         if(pattern==Art.Reverse||pattern==Art.Stop){
             if(age==0||age==23||age==43)Ring(16,facing+age*.022,pattern==Art.Reverse?205:172,pattern);
             if(age==beat&&pattern==Art.Reverse)foreach(Shot s in shots)if(s.owner==-1)s.returning=true;

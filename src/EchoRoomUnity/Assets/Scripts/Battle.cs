@@ -275,7 +275,7 @@ public partial class Battle {
         phase=true;phaseAt=frame;int i=0;
         marks.Sort((a,b)=>a.t.CompareTo(b.t));
         foreach(Mark m in marks)if(!m.done&&m.t<frame+90)m.t=frame+180*(++i);
-        Say(marks.Count>0?"…기억났다.":"…너는 처음부터 혼자였군.");Play("phase");
+        Play("phase");
     }
     public static int[] Choices(int loop){
         if(loop==1)return new[]{7,0,CylinderMark};
@@ -313,6 +313,7 @@ public partial class Battle {
     public const float RoundSpeed=24f;
     void Fire(Point p,float a,int owner,float lift=0){
         Shot s=new Shot{pos=p,v=Point.Dir(a)*(roaming?RoundSpeed:10),owner=owner,lift=lift};
+        if(owner!=6&&roaming)Play("echo");
         if(owner==6){Play("shot");if(buff[2]>0)s.pierced=new List<Enemy>();}
         if(roaming&&owner==6&&frame<record.frames.Count)Launch(s,6,record.frames[frame]);
         else if(roaming&&owner>=0&&owner<echoes.Count&&echoes[owner].saved==0)Launch(s,owner,echoes[owner].body);
@@ -465,6 +466,7 @@ public partial class Battle {
             if(e.hp<=0||(s.pos-e.pos).Length>=(e.Turret?20:16)||roaming&&Obstructed(s.pos,e.pos)||(s.pierced!=null&&s.pierced.Contains(e)))continue;
             bool linked;
             e.hp-=Damage(s,baseDamage,1,e.pairs,out linked);
+            if(s.owner==6)Play(e.hp<=0?"crit":"armor");
             if(s.pierced==null)return true;s.pierced.Add(e);
         }
         if(bossHP<=0||pose.vanished||(s.pos-core).Length>51||roaming&&Obstructed(s.pos,core))return false;
@@ -529,6 +531,7 @@ public partial class Battle {
         shots.RemoveRange(write,shots.Count-write);
     }
     void Ring(int count,double angle,float speed,Art source=Art.None){
+        if(roaming)Play("volley");
         float step=speed*rules.bossSpeed/6000f*(phase?1.15f:1f);
         for(int i=0;i<count;i++){
             Point d=Point.Dir(angle+2*PI*i/count);
@@ -558,7 +561,7 @@ public partial class Battle {
             if(enemy.run==0)enemy.aim=delta.Angle;
             if(enemy.Turret){
                 if(--enemy.wait<=0){
-                    enemy.wait=72;shots.Add(new Shot{owner=-2,origin=enemy.pos,pos=enemy.pos,v=Point.Dir(enemy.aim)*(260f/60)});
+                    Play("turret");enemy.wait=72;shots.Add(new Shot{owner=-2,origin=enemy.pos,pos=enemy.pos,v=Point.Dir(enemy.aim)*(260f/60)});
                 }
             }else{
                 float speed=1.5f;
@@ -608,6 +611,11 @@ public partial class Battle {
             sample.impact=impact;sample.bossPose=pose;
             if(impact.grade>0&&frame>0)sample.gait=Gait.Next(record.frames[frame-1],sample);
             record.frames[frame]=sample;
+            // A boot plants every half gait cycle. No clicks when idle, sliding or airborne.
+            if(roaming&&frame>0&&sample.lift==0&&sample.rollFrame==0&&sample.impact.grade==0){
+                Frame prev=record.frames[frame-1];
+                if(prev.lift==0&&prev.rollFrame==0&&(int)(sample.gait.cycle*2)>(int)(prev.gait.cycle*2))Play("step");
+            }
         }
         Resolve();frame++;
         if((Limit-frame)%(Limit-frame>600?60:Limit-frame>240?30:15)==0)Play("tick");

@@ -72,6 +72,7 @@ public partial class Battle {
     }
     void Erase(){
         if(age!=beat||Stage<3)return;
+        Play("erase");
         if(Sheltered||Dodging||rules.invincible){
             Say(Sheltered?"엄폐 성공":Dodging?"시간 말소 회피":"무적 모드");
             Play("restore");return;

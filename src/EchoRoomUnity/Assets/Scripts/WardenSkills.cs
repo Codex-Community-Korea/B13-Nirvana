@@ -25,7 +25,7 @@ public partial class Battle {
         pose.coil=.54f*Arch(Progress(finalTick,FinalWarning-5,FinalWarning+15));
         if(finalTick==FinalWarning-12)Play("tick");
         if(finalTick!=FinalWarning)return;
-        Play("land");
+        Play("midnight");
         Point offset=pos-finalAim;
         for(int i=0;i<2;i++){
             Point axis=Point.Dir(finalAngle+i*PI/2);
@@ -67,7 +67,7 @@ public partial class Battle {
     }
     public bool RushActive {get{return pattern==Art.Ram&&age>=beat-RushTicks&&age<=beat;}}
     void RushStrike(){
-        if(age==beat)Play("land");
+        if(age==beat)Play("ram");
         if(!RushActive||rushResolved)return;
         Point forward=Point.Dir(facing),delta=pos-core;
         float ahead=delta.x*forward.x+delta.y*forward.y;
@@ -118,7 +118,7 @@ public partial class Battle {
         int slot=summons++%TurretLimit;
         while(enemies.Exists(e=>e.key==TowerKeys[slot]))slot=(slot+1)%TurretLimit;
         enemies.Add(new Enemy{key=TowerKeys[slot],id=((char)('A'+slot)).ToString(),pos=landing,hp=120,wait=72});
-        Play("bell");
+        Play("tower");
     }
 }
 }

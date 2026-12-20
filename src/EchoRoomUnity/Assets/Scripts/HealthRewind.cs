@@ -26,12 +26,12 @@ public partial class Battle {
     void RewindPose(){
         pose.arms=Ease(age,0,40)-Ease(age,beat-10,beat);
         pose.lean=-12*pose.arms;
-        if(age==Windup)Play("phase");
+        if(age==Windup)Play("freeze");
         if(age==beat&&!rewindBlocked){
             restoredHP=PotentialHeal;
             bossHP+=restoredHP;
             Say("체력 역행  ·  보스 체력 +"+restoredHP);
-            Play("bell");
+            Play("rewind");
         }
     }
     void InterruptHeal(int damage){

@@ -185,7 +185,7 @@ public partial class EchoGame : MonoBehaviour {
             leftShoulder=PlayerPrefs.GetInt(Key+"leftShoulder",0)!=0;
             zoom=Mathf.Clamp(PlayerPrefs.GetFloat(Key+"distance",DefaultDistance),1.85f,10.5f);
             typeface=Font.CreateDynamicFontFromOSFont(new string[]{"Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR","Arial"},21);
-            speaker=gameObject.AddComponent<AudioSource>();speaker.playOnAwake=false;
+            LoadFoley();
         }
         PositionCamera();arena.Build(null,true,0,null);
     }
@@ -199,7 +199,7 @@ public partial class EchoGame : MonoBehaviour {
         foreach(var src in score)if(src)Release(src);
         activeTrack=-1;
         Release(surface);Release(speaker);Release(typeface);ReleaseFaces();
-        foreach(var clip in clips.Values)Release(clip);
+        Release(preview);
         clips.Clear();
     }
     void PositionCamera(){
@@ -226,86 +226,26 @@ public partial class EchoGame : MonoBehaviour {
     Point ViewTarget(){
         return game.pos+Forward(yaw)*5000;
     }
-    void Sound(string cue){
-        if(cue=="hurt")hitStop=game.impact.grade==1?.028f:game.impact.grade==3?.07f:.05f;
-        if(muted||!speaker)return;
-        AudioClip clip;
-        if(!clips.TryGetValue(cue,out clip)){
-            float hz=cue=="green"?990:cue=="enemyShot"?136:cue=="chime"?784:cue=="skip"?290:cue=="roll"?184:cue=="jump"?330:cue=="land"?96:cue=="empty"?120:cue=="shot"?460:cue=="bell"?1046:cue=="hurt"?145:cue=="phase"?110:cue=="tick"?1500:cue=="crit"?880:cue=="jam"?230:640;
-            float length=cue=="pendulum"?.93f:cue=="shot"?.24f:cue=="extract"?.27f:cue=="green"?.27f:cue=="chime"?.62f:cue=="bell"?.8f:cue=="phase"?.42f:cue=="tick"?.045f:.17f;
-            int count=(int)(22050*length);float[] samples=new float[count];
-            for(int i=0;i<count;i++){
-                float u=i/(float)count,t=i/22050f;
-                samples[i]=Mathf.Sin(2*Mathf.PI*hz*t*(cue=="bell"?1:cue=="dash"||cue=="restore"||cue=="jump"?1+u:1-.42f*u))*(1-u)*(1-u)*.18f;
-            }
-            if(cue=="shot"||cue=="pendulum"){
-                for(int i=0;i<count;i++){
-                    float t=i/22050f;
-                    if(cue=="pendulum"){
-                        float a=2*Mathf.PI*415*t;
-                        samples[i]=.075f*Mathf.Exp(-4.7f*t)*(Mathf.Sin(a)+.62f*Mathf.Sin(2.67f*a)+.37f*Mathf.Sin(4.22f*a));
-                    }else{
-                        float a=2*Mathf.PI*t;
-                        float click=Mathf.Max(0,t-.068f);
-                        samples[i]=.47f*Mathf.Sin(a*(96+260*Mathf.Exp(-62*t)))*Mathf.Exp(-22*t)
-                            +.22f*Mathf.Sin(a*(301+188*Mathf.Sin(a*440)))*Mathf.Exp(-62*t)
-                            +.2f*Mathf.Sin(2180*a)*Mathf.Exp(-114*t)
-                            +.14f*Mathf.Sin(12970*click)*Mathf.Exp(-72*click);
-                    }
-                }
-            }
-            if(cue=="swing"||cue=="insert"||cue=="lock"||cue=="extract"){
-                int strikes=cue=="extract"?6:2;
-                float baseHz=cue=="lock"?405:cue=="insert"?866:cue=="swing"?628:1877;
-                for(int i=0;i<count;i++){
-                    float total=0;
-                    for(int j=0;j<strikes;j++){
-                        float t=i/22050f-j*(cue=="extract"?.026f:.039f);
-                        if(t<0)continue;
-                        float a=2*Mathf.PI*t*baseHz*(1+.105f*j);
-                        total+=Mathf.Exp(-t*47)*(Mathf.Sin(a)+.4f*Mathf.Sin(2.69f*a)+.3f*Mathf.Sin(4.43f*a));
-                    }
-                    samples[i]=total*(strikes==6?.073f:.14f);
-                }
-            }
-            if(cue=="armor"||cue=="resonate"||cue=="crit"){
-                float tone=cue=="resonate"?698f:cue=="crit"?523f:217f;
-                for(int i=0;i<count;i++){
-                    float t=i/22050f,a=2*Mathf.PI*t*tone;
-                    float body=Mathf.Sin(a*(1+.38f*Mathf.Exp(-t*70)))*Mathf.Exp(-36*t);
-                    float ring=(Mathf.Sin(2.71f*a)+.45f*Mathf.Sin(4.34f*a))*Mathf.Exp(-48*t);
-                    samples[i]=.13f*body+.055f*ring;
-                }
-            }
-            if(cue=="chime"){
-                for(int i=0;i<count;i++){
-                    float t=i/22050f;
-                    float a=2*Mathf.PI*hz*t;
-                    samples[i]=.16f*Mathf.Exp(-6*t)*(Mathf.Sin(a)+.48f*Mathf.Sin(a*2.73f)+.2f*Mathf.Sin(a*4.12f));
-                }
-            }
-            clip=AudioClip.Create(cue,count,1,22050,false);clip.SetData(samples,0);clips.Add(cue,clip);
-        }
-        speaker.PlayOneShot(clip,cue=="shot"?.48f:cue=="tick"?.28f:.72f);
-    }
     void SetMode(Mode m){
         mode=m;clock=accumulator=0;loadKey=tap=cleanse=jump=quick=armed=false;help=paused=video=false;draft=null;
         if(!InCombat)Capture(false);
         if(m==Mode.Title)Score(0);
-        if(m==Mode.Play&&game!=null)Score(Mathf.Clamp(game.Loop,1,7),true);
+        if(m==Mode.Play&&game!=null)Score(game.Stage,true);
     }
     void StartGame(bool demo){
         history.Clear();
+        freshRun=!demo&&training==Art.None;
         mobileRun=true;
         if(!demo&&mode==Mode.Title&&training==Art.None){BeginStory(false);return;}
         if(demo)history.AddRange(Battle.Samples(rules.loopDuration,mobileRun));
         Next();
     }
     void Next(){
+        BeginEncounter();
         game=new Battle(rules,history,mobileRun);game.sound=Sound;game.Practice(training);
         game.aim=(game.core-game.pos).Angle;
         game.formation=0;reticleAge=1;
-        yaw=0;lastArmSpeed=0;lastChime=-60;
+        yaw=0;lastArmSpeed=0;lastChime=0;lastBell=lastStrike=-10;
         SetMode(Mode.Intro);slow=hitStop=0;Sound("restore");
     }
     void End(string reason,bool skip){
@@ -315,7 +255,7 @@ public partial class EchoGame : MonoBehaviour {
         if(reason=="win"||game.Loop==7){
             replay=new List<Record>(history);replay.Add(game.record);
             longest=0;foreach(Record r in replay)longest=Math.Max(longest,r.frames.Count);
-            if(reason=="win"){BeginStory(true);Sound("bell");}
+            if(reason=="win"){hiddenWin=SoloClear;BeginStory(true);Sound("bell");}
             else{SetMode(Mode.Finale);Sound("phase");}
         }else if(skip){history.Add(game.record);Next();}
         else{rewind.Clear();rewind.Add(game.record);SetMode(Mode.Rewind);Sound("dash");}
@@ -341,7 +281,7 @@ public partial class EchoGame : MonoBehaviour {
                 foreach(Frame f in r.frames)if(!((a.roaming?f.x>=-182&&f.x<=1142&&f.y>=-102&&f.y<=742&&Math.Abs(f.bossAt.x-480)<=600&&Math.Abs(f.bossAt.y-320)<=360:f.x>=42&&f.x<=918&&f.y>=42&&f.y<=598)&&f.targetKey>=-1&&f.targetKey<=Battle.Waves.Length+1&&Math.Abs(f.aimError)<=3.142f&&Math.Abs(f.aim)<100&&f.lift>=0&&f.lift<=Battle.JumpPeak&&f.rollFrame>=0&&f.rollFrame<=Battle.RollTime&&Math.Abs(f.rollAngle)<100&&f.chambers>=0&&f.chambers<=24&&f.spent>=0&&f.spent<=24&&f.reload>=0&&f.reload<=1&&f.impact.Valid&&f.bossPose.Valid))throw new InvalidDataException();
             }
             if(a.records.Count==7||a.records[a.records.Count-1].reason=="win")a.records.RemoveAt(a.records.Count-1);
-            mobileRun=a.roaming;rules.loopDuration=a.duration;history.Clear();history.AddRange(a.records);Next();
+            freshRun=false;mobileRun=a.roaming;rules.loopDuration=a.duration;history.Clear();history.AddRange(a.records);Next();
         }catch(Exception){Notify("저장된 기록이 없거나 형식이 올바르지 않습니다.");}
     }
     void OnApplicationFocus(bool focus){
@@ -399,7 +339,7 @@ public partial class EchoGame : MonoBehaviour {
             1-Mathf.SmoothStep(0,1,(seconds-.048f)/.192f);
     }
     float lastArmSpeed;
-    int lastChime=-60;
+    int lastChime;
     void Advance(float dt){
         if(mode==Mode.Play&&game.finishProgress>0){
             float prev=game.finishProgress;
@@ -409,6 +349,10 @@ public partial class EchoGame : MonoBehaviour {
             if(prev<.75f&&game.finishProgress>=.75f)Sound("chime");
             if(game.finishProgress>=1)End("win",false);
             return;
+        }
+        if(InCombat){
+            if(mode==Mode.Play&&game.Stage>musicStage)EnterStage(game.Stage);
+            AdvanceDialogue(dt);
         }
         reticleAge+=dt;
         clock+=dt;bool enter=Input.GetKeyDown(KeyCode.Return);
@@ -432,6 +376,7 @@ public partial class EchoGame : MonoBehaviour {
                 accumulator--;
                 float before=game.pose.arms;int lastTick=game.frame;
                 string result=game.Tick(Relative(move),ViewTarget(),tap||armed&&Input.GetMouseButton(0),quick,true,jump,autoAim,cleanse,loadKey);tap=loadKey=cleanse=quick=jump=false;
+                if(result==""&&game.Stage>musicStage)EnterStage(game.Stage);
                 if(game.pattern==Art.HealthRewind)slow=0;
                 else if(game.phaseAt==game.frame-1)slow=.5f;
                 if(game.frame>lastTick){
@@ -440,11 +385,11 @@ public partial class EchoGame : MonoBehaviour {
                     if(bullet||game.greenWait==Battle.GreenDelay){reticleAge=0;mintKick=!bullet;}
                 }
                 float speed=Mathf.Abs(game.pose.arms-before);
-                if(lastArmSpeed>.012f&&speed<lastArmSpeed*.7f&&game.frame-lastChime>36&&!game.Stasis){
+                if(lastArmSpeed>.012f&&speed<lastArmSpeed*.7f&&game.frame-lastChime>=120&&!game.Stasis){
                     Sound("pendulum");lastChime=game.frame;
                 }
                 lastArmSpeed=speed;
-                if(result=="win"&&game.roaming){game.finishProgress=.001f;Sound("crit");break;}
+                if(result=="win"&&game.roaming){hiddenWin=SoloClear;game.finishProgress=.001f;Sound("crit");break;}
                 if(result!="")End(result,false);
                 if(hitStop>0){accumulator=0;break;}
             }
