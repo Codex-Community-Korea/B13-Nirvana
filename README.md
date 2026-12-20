@@ -10,6 +10,23 @@
 
 60초 동안 보스를 쓰러뜨리세요. 죽을 때마다 이전 전투의 내가 잔재로 돌아옵니다. 최대 7번의 루프를 함께 싸울 수 있습니다.
 
+### 최신 버전 실행
+
+저장소를 내려받고 Unity Hub에서 [src/EchoRoomUnity](src/EchoRoomUnity) 폴더를 추가하세요. Unity 6.3 LTS `6000.3.12f1`에서 `Assets/Scenes/EchoRoom.unity`를 열고 Play를 누릅니다.
+
+- [Unity 실행과 조작법](src/EchoRoomUnity/README.md) · [전투 기믹과 설정](docs/EchoRoom-Mechanics.md)
+- [전투 영상](docs/footage/EchoRoom-Cinder.mp4) · [보스 기술 모음](docs/footage/EchoRoom-AllSkills.mp4) · [개발 단계별 영상](docs/footage)
+- [기술 도감](docs/Skills) 폴더 전체를 내려받고 `index.html`을 브라우저에서 열면 21개 영상을 개별 재생할 수 있습니다.
+- [잔재 디자인 시안](docs/concepts) · [플레이 화면](docs/screens) · [초기 웹 데모](src/web/EchoRoom.html)
+
+마우스로 시점을 돌리고 왼쪽 버튼으로 발사합니다. R로 장전하고 E로 타락한 잔재를 정화하세요. P에서 전투 설정과 보스 패턴을 선택할 수 있습니다.
+
+![잔재 전투 화면](docs/screens/EchoRoom-Echoes.png)
+
+### 이전 Windows 배포본
+
+아래 ZIP과 조작 안내는 이전 버전 기준입니다. 최신 전투와 스토리는 위의 Unity 프로젝트에서 확인하세요.
+
 **[Windows 64비트 실행용 ZIP 다운로드](https://github.com/Codex-Community-Korea/B13-Nirvana/raw/refs/heads/main/builds/EchoRoom-Windows-x64.zip)**
 
 1. Windows PC에 ZIP을 내려받고 **모두 압축 풀기**를 누릅니다.

@@ -137,8 +137,8 @@ public sealed partial class ArenaMesh {
             Box(q.x,q.y,.8f,i%5==0?22:9,i%5==0?4:2,0,i%5==0?accent:0x524276,a);
         }
     }
-    void Titan(int f,bool phase,bool midnight,Point weak,bool three,Point center){
-        if(three){Warden(center,weak,midnight,phase);return;}
+    void Titan(int f,bool phase,bool midnight,bool three,Point center){
+        if(three){figureLayer=10;Warden(center,midnight,phase);figureLayer=0;return;}
         float h=three?43+4*Mathf.Sin(f*.055f):13;
         int edge=phase?0xff387b:0xbb7aff,body=phase?0x8e2454:0x6832a8;
         Box(center.x+6,center.y+10,1,109,109,0,0x0b0a22);
@@ -171,12 +171,10 @@ public sealed partial class ArenaMesh {
         for(int i=-3;i<=3;i++)Box(center.x,center.y+i*(phase?5:2),h+.6f,62-12*Math.Abs(i),phase?5:2,0,Pink);
         Box(center.x,center.y,h+1,15,phase?26:12,0,0x170e37);
         Box(center.x,center.y,h+2,6,phase?23:10,0,White);
-        float w=midnight?78:24;
-        Box(weak.x,weak.y,h+8,w,w,8,Gold);
-        Box(weak.x,weak.y,h+9,w*.55f,w*.55f,1,0xfffadd);
+        if(visualPose.exposed||midnight)Ring(center,57,h+4,4,Gold);
     }
     void Actor(Point p,float aim,int col,bool ghost,bool dash,Frame pose=default(Frame),bool three=false){
-        if(three){Pilgrim(p,aim,col,ghost,dash,pose);return;}
+        if(three){figureLayer=9;Pilgrim(p,aim,col,ghost,dash,pose);figureLayer=0;return;}
         bool rolling=three&&pose.rollFrame>0;
         float lift=three?pose.lift:0;
         float height=ghost?21:24;
@@ -218,11 +216,11 @@ public sealed partial class ArenaMesh {
     static Point OnFloor(Point p){
         return new Point(Mathf.Clamp(p.x,-192,1152),Mathf.Clamp(p.y,-112,752));
     }
-    void Arc(Point c,float radius,float a,float span,float h,int color,bool fill){
-        int count=Mathf.Max(12,Mathf.CeilToInt(span*radius/12));
+    void Arc(Point c,float radius,float a,float span,float h,int color,bool fill,bool stop=false){
+        int count=Mathf.Max(12,Mathf.CeilToInt(span*radius/(stop?4:12)));
         Point Edge(float angle){
             Point d=Point.Dir(angle);
-            float r=radius;
+            float r=stop?Battle.ClearReach(c,d,radius):radius;
             if(d.x!=0)r=Mathf.Min(r,((d.x>0?1152:-192)-c.x)/d.x);
             if(d.y!=0)r=Mathf.Min(r,((d.y>0?752:-112)-c.y)/d.y);
             return c+d*Mathf.Max(0,r);
@@ -238,103 +236,73 @@ public sealed partial class ArenaMesh {
             prev=q;
         }
     }
-    void Zone(Point c,float radius,int ticks,int tint){
-        if(ticks< -12)return;
-        Arc(c,radius,0,2*Mathf.PI,2.25f,ticks<=0?0xd63755:0x632442,true);
-        Arc(c,radius,0,2*Mathf.PI,2.6f,ticks<=12?White:tint,false);
-        if(ticks>0){
-            Arc(c,radius*(1-Mathf.Clamp01(ticks/90f)),0,2*Mathf.PI,2.8f,tint,false);
-            for(int i=0;i<4;i++){
-                Point d=Point.Dir(i*Mathf.PI/2);
-                Line(c+d*10,c+d*27,3,3,Gold);
-            }
-        }else{
-            for(int i=0;i<16;i++){
-                Point q=OnFloor(c+Point.Dir(i*Mathf.PI/8)*radius);
-                float h=(13+ticks)*(i%2==0?5:3);
-                Box(q.x,q.y,h,6,6,h,Gold);
-            }
-        }
-    }
     void Warning(Battle b){
         Point c=b.core,p=b.anchor;
         int t=b.age,wait=b.beat-t;
-        int warn=wait<=12?Gold:0xff7255;
         if(b.pattern==Art.None)return;
+        if(b.pattern==Art.Ram){RushTrail(b);return;}
+        if(b.pattern==Art.Summon){Conjure(b);return;}
         TraceMotion(b);
+        if(b.Ritual)RitualArt(b);
+        if(b.pattern==Art.HealthRewind){
+            if(t<b.beat){
+                int duration=b.Stasis?Battle.FreezeDuration:Battle.Windup;
+                int passed=b.Stasis?t-Battle.Windup:t;
+                float angle=-Mathf.PI*.5f-Tau*passed/duration;
+                int color=b.Stasis?Cyan:Violet;
+                FaceClock(c,111,passed/(float)duration,GateField,false);
+                for(int j=0;j<12;j++){
+                    Point dir=Point.Dir(b.Wedge(j));
+                    Line(c+dir*89,c+dir*104,5,3,color);
+                }
+                Needle(c,angle,102,6,4,White);
+                Arc(c,114,-Mathf.PI*.5f,Tau*(1-passed/(float)duration),5,color,false);
+            }
+            return;
+        }
         if(wait>0)Arc(c,79,-Mathf.PI/2,Mathf.PI*2*t/b.beat,4,Gold,false);
         switch(b.pattern){
             case Art.Hand:
-                Zone(p,Battle.HandRadius,wait,warn);
-                if(wait>0){
-                    Line(c,p,4,3,Gold);
-                    // The last tick closes at twelve. Keep the sight line to the vault clear.
-                    float elapsed=t/(float)b.beat;
-                    for(int j=0;j<12;j++){
-                        Point mark=Point.Dir(b.Wedge(j));
-                        Line(p+mark*(j%3==0?83:94),p+mark*109,4,j%3==0?4:2,j<elapsed*12?Gold:0xc67265);
-                    }
-                    Point hand=Point.Dir(Tau*elapsed-Mathf.PI/2);
-                    Line(p-hand*17,p+hand*93,5,3,wait<=12?White:Gold);
-                }
+                Seal(p,Battle.HandRadius,wait,b.beat,DialField);
                 break;
             case Art.Past:
-                Zone(p,108,wait,warn);
-                if(wait>0)Box(p.x,p.y,26,22,22,22,Violet);
+                Seal(p,108,wait,b.beat,MemoryField);
+                if(wait>0)Flake(p,25+Mathf.Sin(anim*.1f)*6,6,31,anim*.07f,Violet);
                 break;
             case Art.Feint:
-                if(t<b.beat+28)Zone(c,155,wait,warn);
-                else Zone(b.FeintCenter,256,wait+59,Gold);
+                if(t<b.beat+28)Seal(c,155,wait,b.beat,DialField);
+                else Seal(b.FeintCenter,256,wait+59,31,MemoryField);
                 break;
-            case Art.Sweep:{
-                int pass=Mathf.Clamp((t-b.beat+15)/48,0,b.Passes-1);
-                bool active=t>=b.beat+pass*48&&t<=b.beat+pass*48+32;
-                Arc(c,Battle.SweepReach,b.facing-1.8f,3.6f,2.3f,0x632442,true);
-                Arc(c,Battle.SweepReach,b.facing-1.8f,3.6f,2.6f,0xff9268,false);
-                for(int j=-1;j<=1;j+=2)Line(c,OnFloor(c+Point.Dir(b.facing+j*1.8f)*Battle.SweepReach),2.7f,2,0xff9268);
-                float a=b.Blade(pass);
-                Point end=OnFloor(c+Point.Dir(a)*Battle.SweepReach),mid=(end+c)*.5f;
-                Box(mid.x,mid.y,20,(end-c).Length,active?17:9,10,active?Gold:Pink,a);
-                Line(c,end,21,3,White);
-                Box(end.x,end.y,26,17,17,20,Gold,a);
-                break;
-            }
+            case Art.Sweep:BladeArt(b);break;
             case Art.Rift:
                 for(int i=0;i<5;i++){
                     int left=b.Delay(i)-t;
                     if(left< -10)continue;
                     float line=b.Lane(i);
                     if(b.Vertical?(line< -192||line>1152):(line< -112||line>752))continue;
-                    float x=b.Vertical?line:480,y=b.Vertical?320:line;
-                    float a=b.Vertical?Mathf.PI/2:0,len=b.Vertical?864:1344;
-                    Box(x,y,2.5f,len,Battle.RiftWidth,0,left<=0?0xe83d68:0x662441,a);
-                    Box(x,y,left<=0?42+left*3:3,len,left<=0?10:left<=18?7:2,left<=0?40+left*3:0,left<=18?Gold:Pink,a);
+                    Point at=b.Vertical?new Point(line,320):new Point(480,line);
+                    Point axis=b.Vertical?new Point(0,1):new Point(1,0);
+                    int size=b.Vertical?432:672;
+                    Fault(at,axis,size,size,Battle.RiftWidth/2,left,Fracture,2.37f);
                 }
                 break;
             case Art.Bell:
                 if(wait>0){
-                    for(int j=0;j<3;j++)Arc(c,84+(wait+j*15)%45*3,0,Mathf.PI*2,4,Gold,false);
-                }else{
-                    float radius=b.WaveRadius;
-                    for(int j=-1;j<=1;j++){
-                        float r=radius+j*10;
-                        if(r<0)continue;
-                        Point a=c+new Point(r,0);
-                        int n=Mathf.Max(64,Mathf.CeilToInt(r*.44f));
-                        for(int i=1;i<=n;i++){
-                            Point q=c+Point.Dir(i*2*Math.PI/n)*r;
-                            if((q-OnFloor(q)).Length<1)Line(a,q,j==0?16:4,j==0?9:4,j==0?White:Gold);
-                            a=q;
-                        }
+                    float charge=Mathf.Clamp01(1-wait/(float)b.beat);
+                    FaceClock(b.landing,76,charge,GateField);
+                    Crown(b.landing,76,charge,wait,true,Gold);
+                    for(int j=0;j<3;j++){
+                        float s=Mathf.Repeat((wait+j*14)/42f,1);
+                        Ring(b.landing,19+42*s,8+67*s,1.8f,0xffc474,48);
                     }
-                }
+                }else ChimeWave(b);
                 break;
             case Art.Hunt:{
                 Echo e=b.echoes[b.hunt];if(e.ended||e.saved>0)break;
                 int color=e.bound?Cyan:Pink;
-                Ring(p,32,4,4,color);
-                Line(c,p,14,t>=b.beat&&(t-b.beat)%30<7?11:2,color);
-                Box(p.x,p.y,76,8,8,33,color);
+                FaceClock(p,36,Mathf.Clamp01(t/(float)b.beat),MemoryField,false);
+                Line(c,c+Point.Dir((p-c).Angle)*Battle.ClearReach(c,Point.Dir((p-c).Angle),(p-c).Length),14,t>=b.beat&&(t-b.beat)%30<7?11:2,color);
+                Flake(p,62,5,25,anim*.1f,color);
                 break;
             }
             case Art.Collapse:
@@ -344,33 +312,108 @@ public sealed partial class ArenaMesh {
                     Point end=OnFloor(Battle.Boss+Point.Dir(a)*Mathf.Min(672/Mathf.Max(.01f,Mathf.Abs(Mathf.Cos(a))),432/Mathf.Max(.01f,Mathf.Abs(Mathf.Sin(a)))));
                     Line(Battle.Boss,end,3,2,0xc88568);
                     if(left>=-9&&left<=55){
-                        Arc(Battle.Boss,900,a,Mathf.PI/6,2.45f,left<=0?0xffbc55:left<=15?0xbe345f:0x692951,true);
-                        Point q=Battle.Boss+Point.Dir(b.Wedge(i))*190;
-                        Box(q.x,q.y,5,95,7,1,Gold,b.Wedge(i));
+                        FaceClock(Battle.Boss,800,1-left/55f,HourField,false,a,Mathf.PI/6,2.45f);
+                        Needle(Battle.Boss,b.Wedge(i),ReachFloor(Battle.Boss,Point.Dir(b.Wedge(i)),780,false)*.86f,5,5,Gold);
                     }
                 }
                 break;
         }
     }
+    // Rendering may run faster than the 60 Hz simulation. Blend only the poses,
+    // keeping exact hit tests, input sampling and tape data on their original ticks.
+    public static Frame Sample(List<Frame> tape,int index,float t){
+        Frame b=tape[index];
+        if(t>=1||index==0)return b;
+        Frame a=tape[index-1];
+        b.x=Mathf.Lerp(a.x,b.x,t);b.y=Mathf.Lerp(a.y,b.y,t);
+        b.lift=Mathf.Lerp(a.lift,b.lift,t);
+        if(b.reload>=a.reload)b.reload=Mathf.Lerp(a.reload,b.reload,t);
+        b.gait.travel=a.gait.travel+(b.gait.travel-a.gait.travel)*t;
+        b.gait.cloth=a.gait.cloth+(b.gait.cloth-a.gait.cloth)*t;
+        b.gait.kick=Mathf.Lerp(a.gait.kick,b.gait.kick,t);
+        b.gait.elbow=Mathf.Lerp(a.gait.elbow,b.gait.elbow,t);
+        b.gait.shoulder=Mathf.Lerp(a.gait.shoulder,b.gait.shoulder,t);
+        b.gait.ready=Mathf.Lerp(a.gait.ready,b.gait.ready,t);
+        b.bossPose.recoil=a.bossPose.recoil+(b.bossPose.recoil-a.bossPose.recoil)*t;
+        b.bossPose.twist=Mathf.Lerp(a.bossPose.twist,b.bossPose.twist,t);
+        b.gait.roots=a.gait.roots+(b.gait.roots-a.gait.roots)*t;
+        b.gait.bank=Mathf.Lerp(a.gait.bank,b.gait.bank,t);
+        b.gait.strideYaw=Mathf.Lerp(a.gait.strideYaw,b.gait.strideYaw,t);
+        b.gait.cycle=Mathf.Lerp(a.gait.cycle,b.gait.cycle,t);
+        b.gait.rootCycle=Mathf.Lerp(a.gait.rootCycle,b.gait.rootCycle,t);
+        b.gait.heading=Mathf.Lerp(a.gait.heading,b.gait.heading,t);
+        if(b.gait.landing<=a.gait.landing)b.gait.landing=Mathf.Lerp(a.gait.landing,b.gait.landing,t);
+        if(!a.bossPose.vanished&&!b.bossPose.vanished){
+            b.bossAt=a.bossAt+(b.bossAt-a.bossAt)*t;
+            b.bossPose.lean=Mathf.Lerp(a.bossPose.lean,b.bossPose.lean,t);
+            b.bossPose.bank=Mathf.Lerp(a.bossPose.bank,b.bossPose.bank,t);
+            b.bossPose.height=Mathf.Lerp(a.bossPose.height,b.bossPose.height,t);
+            b.bossPose.coil=Mathf.Lerp(a.bossPose.coil,b.bossPose.coil,t);
+            b.bossPose.summon=Mathf.Lerp(a.bossPose.summon,b.bossPose.summon,t);
+            b.bossPose.arms=Mathf.Lerp(a.bossPose.arms,b.bossPose.arms,t);
+            b.bossPose.heading=Mathf.LerpAngle(a.bossPose.heading*Mathf.Rad2Deg,b.bossPose.heading*Mathf.Rad2Deg,t)*Mathf.Deg2Rad;
+        }
+        return b;
+    }
+    public static Frame Latest(Battle b,float blend){
+        var tape=b.record.frames;
+        if(tape.Count>0)return Sample(tape,tape.Count-1,blend);
+        Frame initial=b.Body;initial.bossAt=b.core;initial.bossPose=b.pose;
+        initial.gait.heading=b.aim;
+        return initial;
+    }
     void DrawBattle(Battle b,bool three){
         int f=b.frame;
-        foreach(Mark mark in b.marks){
+        Frame current=Latest(b,blend);
+        rootStep=current.gait.roots;rootPhase=current.gait.rootCycle;
+        visualPose=b.midnight||b.Stasis?b.pose:current.bossPose;
+        if(b.finishProgress<=0)foreach(Mark mark in b.marks){
             if((b.roaming&&b.midnight)||mark.blocked||mark.done&&mark.t<f-14)continue;
             Point p=mark.Center;
             bool warning=b.phase&&mark.t-f<=90;
-            if(warning)Box(p.x,p.y,1.2f,118*mark.scale,126*mark.scale,0,mark.done?Pink:f%16<8?0x902455:0x651f43);
+            if(warning){
+                Point x=new Point(60*mark.scale,0),y=new Point(0,64*mark.scale);
+                float k=Motif(BrandField,1-(mark.t-f)/90f);
+                Etch(p-x-y,p+x-y,p+x+y,p-x+y,1.65f,V(-1,-1,k),V(1,-1,k),V(1,1,k),V(-1,1,k));
+            }
             Border(p,118*mark.scale,126*mark.scale,1.6f,b.phase?Pink:0x55547c);
         }
-        foreach(Wave w in Battle.Waves)if(!b.midnight&&w.f>f&&w.f-f<=60)
+        if(b.FinalVisible&&b.finishProgress<=0)FinalCross(b);
+        if(!b.roaming)foreach(Wave w in Battle.Waves)if(!b.midnight&&w.f>f&&w.f-f<=60)
             Border(b.Map(w.pos),44,44,2,0xff8957);
+        bool breaking=b.finishProgress>0&&b.finishProgress<1;
+        if(breaking){
+            int first=triangles.Count;
+            float t=b.finishProgress;
+            anim+=t*220;
+            visualPose.vanished=false;visualPose.exposed=false;visualPose.summon=0;
+            visualPose.height*=1-FadeStep(t,0,.19f);
+            visualPose.heading=Mathf.LerpAngle(visualPose.heading*Mathf.Rad2Deg,(b.pos-b.core).Angle*Mathf.Rad2Deg,FadeStep(t,0,.2f))*Mathf.Deg2Rad;
+            visualPose.oriented=true;
+            visualPose.coil=FadeStep(t,.04f,.31f)*.86f;
+            visualPose.arms=FadeStep(t,.13f,.36f)-FadeStep(t,.42f,.56f);
+            visualPose.lean=18*FadeStep(t,.05f,.17f)-38*FadeStep(t,.22f,.43f)+48*FadeStep(t,.47f,.67f);
+            visualPose.bank=4*Mathf.Sin(t*77)*FadeStep(t,.19f,.45f);
+            Titan(f,b.phase,false,three,b.core);
+            Shatter(b.core,t,first);
+            return;
+        }
+        if(three&&b.bossHP>0)GateEcho(b);
         if(b.bossHP>0){
-            if(b.roaming&&!b.midnight)Warning(b);
+            if(b.roaming&&!b.midnight&&(!b.Exposed||b.pattern==Art.Bell||b.age-b.LastImpact<=12))Warning(b);
             // Tag only the boss mesh for the free camera's sight-line cutout.
             sightOccluder=freeView;
-            Titan(f,b.phase,b.midnight,b.weak,three,b.core);
+            Point center=freeView?current.bossAt:b.core;
+            Titan(f,b.phase,b.midnight,three,center);
+
             sightOccluder=false;
         }
         foreach(Enemy e in b.enemies){
+            if(b.roaming&&e.Turret&&three){
+                Tower(e.pos,e.aim,1,Mathf.Clamp01(1-e.wait/22f));
+                Box(e.pos.x,e.pos.y-21,51,32f*e.hp/120,2,0,0xb57645);
+                continue;
+            }
             float w=e.Turret?32:e.wait>0?29:24;
             int col=e.Turret?Pink:0xff8944;
             if(e.wait>0&&!e.Turret)Line(e.pos,e.pos+Point.Dir(e.aim)*210,2,3,0xd55032);
@@ -379,12 +422,42 @@ public sealed partial class ArenaMesh {
             Line(e.pos,e.pos+Point.Dir(e.aim)*(e.Turret?25:14),26,6,col);
             Box(e.pos.x,e.pos.y-21,27,32f*e.hp/(e.Turret?120:40),3,0,col);
         }
-        if(b.echoes.Count>0)Ring(b.pos,b.radius,2,1.2f,0x3676a5);
+        if(three){CleanseLight(b);WardenSparks(b);}
+        // Draw the solid player first so a low-alpha copy inside the cloak
+        // never cuts holes in the back of the player through the depth buffer.
+        slot=6;
+        bool casting=b.greenWait>Battle.GreenDelay-7&&LastShot(6).green;
+        if(casting){current.tracking=true;current.fire=true;}
+        Actor(current.Pos,casting?b.greenAngle:b.aim,b.inv%8>3||b.Dodging?White:Cyan,false,b.Dodging,current,three);
+        if(three&&b.frame==0)Arrival(b);
+
         foreach(Echo e in b.echoes){
+            if(b.frame==0&&b.formation>=0)continue;
+            slot=b.echoes.IndexOf(e);
+            if(three&&b.roaming&&e.fadedAt>=0){
+                Farewell(e,Mathf.Max(.01f,f-e.fadedAt+blend));
+                if(e.tape.effect==6)Ring(e.body.Pos,b.GuardianRange(e),1.8f,1,0x448fa5,48);
+                continue;
+            }
             if(e.ended)continue;
-            Point p=e.body.Pos;
-            if(three&&(p-b.pos).Length<13)continue;
-            int col=e.saved>0?Gold:e.jam>0?Violet:e.bound?Cyan:0x77b3f8;
+            Frame echo=e.body;
+            if(e.saved==0&&f>0&&f<=e.tape.frames.Count)echo=Sample(e.tape.frames,f-1,blend);
+            if(e.saved>0)echo.gait=new Gait{heading=e.body.aim};
+            if(b.roaming){echo.tracking=true;echo.fire=e.body.fire;}
+            Point p=echo.Pos;
+            // The same silhouette eases onto the tape. Never spawn a second
+            // model at the origin or mutate the recorded aim / hit positions.
+            if(three&&f>0&&b.formation>=1&&b.frame<25){
+                float a=FadeStep(b.frame-1+blend,0,24);
+                p+=ArrivalOffset(b,slot,p);
+                echo.x=p.x;echo.y=p.y;
+                echo.gait.travel*=a;echo.gait.bank*=a;echo.gait.strideYaw*=a;
+            }
+            if(three)EchoAura(e,p);
+            float visible=three&&!e.fallen&&e.cleansing==0?FadeStep((p-b.pos).Length,3,16):1;
+            if(visible<.005f)continue;
+            int col=e.fallen?Scarlet:e.saved>0?Gold:e.jam>0?Violet:e.bound?Cyan:0x77b3f8;
+            if(e.fallen){echo.reload=0;echo.tracking=true;echo.fire=e.nextAttack-e.fallenAge==Battle.FPS/3;}
             if(e.bound)Line(b.pos,p,8,2,Cyan);
             if(e.saved==0){
                 for(int k=f;k<Math.Min(e.tape.frames.Count,f+90);k+=6){
@@ -393,68 +466,89 @@ public sealed partial class ArenaMesh {
                 if(e.tape.reason=="death"&&e.tape.frames.Count-f<=180&&e.tape.frames.Count>=b.rules.rescueMinTime*60)
                     Border(e.tape.frames[e.tape.frames.Count-1].Pos,38,38,3,Gold);
             }
-            Actor(p,e.saved>0||e.body.tracking?(b.core-p).Angle:e.body.aim,col,true,e.bound||e.body.dash,e.body,three);
+            sightOccluder=freeView;
+            echoAlpha=visible;
+            recovery=e.fallen?0:e.cleansing>0?Mathf.Clamp01(1-(e.cleansing+1-blend)/Echo.CleanseTicks):1;
+            float look=e.fallen?(b.pos-p).Angle:!b.roaming&&e.saved>0?(b.core-p).Angle:e.body.aim;
+            if(three&&b.formation>=1&&f<25&&!echo.fire)look=Mathf.LerpAngle(b.formationHeading*Mathf.Rad2Deg,look*Mathf.Rad2Deg,FadeStep(f-1+blend,0,24))*Mathf.Deg2Rad;
+            Actor(p,look,col,true,e.bound||e.body.dash,echo,three);
+            sightOccluder=false;echoAlpha=recovery=1;
             if(e.jam>0)for(int k=0;k<3;k++)Box(p.x+Mathf.Sin(k+f)*6,p.y+5*k-5,24+(three?e.body.lift:0),25,2,0,Pink);
         }
-        Frame current=b.record.frames.Count>0?b.record.frames[b.record.frames.Count-1]:b.Body;
-        Actor(b.pos,b.aim,b.inv%8>3||b.Dodging?White:Cyan,false,b.Dodging,current,three);
+        slot=6;
+        if(three){HitSparks(b,current);GunEffects(b);}
         foreach(Shot s in b.shots){
+            if(s.green&&three){GreenBullet(s);continue;}
+            if(s.owner==-3){
+                Line(s.pos,s.pos-s.v*4,s.bore+s.lift,5,Scarlet);
+                Place(s.pos,s.bore+s.lift,0);
+                Orb(Vector3.zero,6,6,Scarlet,7);Orb(V(0,3,0),3,3,0xffdfce,5);
+                continue;
+            }
+            if(three){
+                if(s.owner>=0)Tracer(s.pos-s.v*(1-blend),s.v.Angle,(s.bore>0?s.bore:32*Battle.PilgrimScale)+s.lift,s.owner==6);
+                else EnemyRound(s,b.FrozenShot(s));
+                continue;
+            }
             if(b.FrozenShot(s)){
-                float y=21+(three?s.lift:0);
+                float y=(s.bore>0?s.bore:21)+(three?s.lift:0);
                 int stopped=s.owner>=0?Cyan:s.owner==-2?Pink:0xff9e62;
                 float size=s.owner>=0?6:11;
                 Box(s.pos.x,s.pos.y,y,size,size,size,stopped);
                 Border(s.pos,size+5,size+5,y+1,White);
                 Point to=b.pattern==Art.Reverse?b.core-s.pos:s.v;
                 Line(s.pos,s.pos+Point.Dir(to.Angle)*32,y-7,2,stopped);
-            }else if(s.owner>=0)Line(s.pos,s.pos-s.v,16+(three?s.lift:0),s.owner==6?5:3,s.owner==6?Cyan:0x98bafe);
+            }else if(s.owner>=0)Line(s.pos,s.pos-s.v,three?(s.bore>0?s.bore:32*Battle.PilgrimScale)+s.lift:16,s.owner==6?3:2,s.owner==6?0xffdc84:0x98dfff);
             else{
                 int col=s.returning?0xff7652:s.owner==-2?Pink:s.v.Length>2.7f?Violet:0xff964c;
                 float h=three&&s.owner==-2?26:20;
-                if(three){
-                    Place(s.pos,h-5,f*.052f);
-                    Orb(Vector3.zero,5.7f,7,col,6);
-                    Orb(V(0,4,0),2.6f,3.5f,0xfff3c8,5);
-                    Line(s.pos,s.pos-s.v*2.8f,h-5,3,col);
-                }else{
-                    Box(s.pos.x,s.pos.y,h,11,11,10,col,f*.04f);
-                    Box(s.pos.x,s.pos.y,h+1,5,5,1,White);
-                }
-                if(three&&s.owner==-2)Box(s.pos.x,s.pos.y,54,3,3,28,Pink);
+                Box(s.pos.x,s.pos.y,h,11,11,10,col,f*.04f);
+                Box(s.pos.x,s.pos.y,h+1,5,5,1,White);
             }
         }
     }
     void Replay(List<Record> past,int f,bool three,Battle b){
         List<Frame> last=past[past.Count-1].frames;
         Frame current=last[Math.Min(f,last.Count-1)];
-        replayPose=current.bossPose;replayTarget=current.Pos;
-        if(f>0&&f<last.Count)rootStep=current.bossAt-last[f-1].bossAt;
+        visualPose=current.bossPose;replayTarget=current.Pos;
+        rootStep=current.gait.roots;rootPhase=current.gait.rootCycle;
         Point center=b.roaming?current.bossAt:Battle.Boss;
-        Titan(f,false,false,center+Point.Dir(f*Math.PI/360+Math.PI/2)*49,three,center);
+        Titan(f,false,false,three,center);
         for(int i=0;i<past.Count;i++){
             List<Frame> tape=past[i].frames;
             int col=Palette[i];
             for(int j=4;j<=f&&j<tape.Count;j+=4)Line(tape[j-4].Pos,tape[j].Pos,2+i*.2f,2,col);
             if(f>=tape.Count)continue;
-            Actor(tape[f].Pos,tape[f].tracking?(center-tape[f].Pos).Angle:tape[f].aim,col,false,tape[f].dash,tape[f],three);
-            for(int k=Math.Max(0,f-50);k<=f;k++)if(tape[k].fire){
-                float heading=tape[k].tracking?(last[Math.Min(k,last.Count-1)].bossAt-tape[k].Pos).Angle:tape[k].aim;
-                Point q=tape[k].Pos+Point.Dir(heading)*((f-k)*10);
-                if(Math.Abs(q.x-480)<448*b.Scale&&Math.Abs(q.y-320)<288*b.Scale)Box(q.x,q.y,16+(three?Mathf.Max(0,tape[k].lift-4*(f-k)):0),5,5,5,col);
+            // For the most recent battle, show the headings actually fired by its echoes.
+            List<EchoShot> shots=b.roaming&&i<b.echoes.Count&&past[i]==b.echoes[i].tape?b.echoes[i].playback:null;
+            slot=i;Frame actor=tape[f];
+            if(shots!=null&&f<shots.Count){actor.aim=shots[f].aim;actor.gait.heading=actor.aim;actor.fire=shots[f].fire;}
+            Actor(actor.Pos,actor.aim,col,three&&i<past.Count-1,actor.dash,actor,three);
+            for(int k=Math.Max(0,f-50);k<=f;k++){
+                bool live=shots!=null&&k<shots.Count;
+                if(!(live?shots[k].fire:tape[k].fire))continue;
+                float heading=live?shots[k].aim:tape[k].aim;
+                Discharge muzzle=Battle.Muzzle(tape[k],heading);
+                Point q=(three?muzzle.tip:tape[k].Pos)+Point.Dir(heading)*((f-k)*(b.roaming?Battle.RoundSpeed:10));
+                if(Math.Abs(q.x-480)<448*b.Scale&&Math.Abs(q.y-320)<288*b.Scale){
+                    if(three)Tracer(q,heading,muzzle.height-Mathf.Min(tape[k].lift,4*(f-k)),i==past.Count-1);
+                    else Box(q.x,q.y,16,5,5,5,col);
+                }
             }
         }
     }
-    public void Build(Battle game,bool three,int time,List<Record> replay,bool follow=false){
-        vertices.Clear();colors.Clear();triangles.Clear();uvs.Clear();
-        sceneGame=game;anim=time;isReplay=replay!=null;freeView=follow&&!isReplay;
-        rootStep=new Point();
-        if(!isReplay && game!=null && game.record.frames.Count>=2)
-            rootStep=game.core-game.record.frames[game.record.frames.Count-2].bossAt;
+    public void Build(Battle game,bool three,int time,List<Record> replay,bool follow=false,float fraction=1){
+        wakes.Clear();vertices.Clear();colors.Clear();triangles.Clear();uvs.Clear();
+        slot=6;sceneGame=game;isReplay=replay!=null;freeView=follow&&!isReplay;
+        blend=freeView?Mathf.Clamp01(fraction):1;
+        anim=time-1+blend;
+        rootStep=new Point();rootPhase=0;visualPose=default(BossPose);
         Room(time,game!=null&&game.phase,three,follow,game==null?1:game.Scale);
+        if(three&&game!=null&&game.roaming&&game.finishProgress<=0)Obstacles(game);
         if(replay!=null)Replay(replay,time,three,game);
         else if(game!=null)DrawBattle(game,three);
         else{
-            Titan(time,true,false,Battle.Boss+Point.Dir(time*.012)*49,three,Battle.Boss);
+            Titan(time,true,false,three,Battle.Boss);
             if(three)Pilgrim(new Point(490,514),-1.65f,Cyan,false,false,new Frame());
             else for(int i=-2;i<=2;i++){
                 Actor(new Point(480+60*i,510+12*Math.Abs(i)),(float)(-Math.PI/2-i*.25),i==0?Cyan:0x76a8fe,i!=0,false);
@@ -464,6 +558,9 @@ public sealed partial class ArenaMesh {
                 Box(q.x,q.y,20,8,8,8,i%2==0?Pink:Violet,time*.02f);
             }
         }
+        DrawWakes();
+        // Draw the translucent vapour after the depth-writing actors.
+        if(three&&game!=null&&game.frame==0&&game.formation>=0)Arrival(game,true);
         mesh.Clear();mesh.SetVertices(vertices);mesh.SetColors(colors);mesh.SetUVs(0,uvs);mesh.SetTriangles(triangles,0,true);
     }
 }

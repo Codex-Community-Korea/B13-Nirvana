@@ -4,9 +4,10 @@ using System.Globalization;
 
 namespace EchoRoom {
 public partial class EchoGame {
-    static readonly string[] Names={"속사","약점 사냥","관통탄","생명","잔상","넓은 결속","수호 잔재","자정 앞당김","자정의 일격","봉인"};
-    static readonly string[] Descriptions={"발사 속도 +25%","약점 피해 +40%","일반 적을 관통합니다","최대 체력 +1","대시 대기 시간 −40%","결속 반경 +50%","주변 잔재를 보호합니다","자정이 2초 빨라집니다","자정 피해 배율 +1","첫 낙인을 무효화합니다"};
-    const int Blue=0xf4cc88,Purple=0xca955c,Muted=0xc6b7aa,Panel=0x211b1d,Dark=0x130f13;
+    static readonly string[] Names={"속사","빈틈 사냥","관통탄","생명","잔상","넓은 결속","수호 잔재","공명","자정의 일격","봉인","확장 실린더"};
+    static readonly string[] Descriptions={"리볼버 연사 속도 +25%  /  구원 시 +37.5%","반격 시 내 피해 +40%","일반 적을 관통합니다","최대 체력 +10","대시 대기 시간 −40%","결속 반경 +50%","주변 잔재를 보호합니다","0.5초 내 같은 적 합동 명중 +20%","마지막 총공격 피해 배율 +1","첫 낙인을 무효화합니다","장탄 수 +2발  /  구원 시 +3발"};
+    const int Green=0x5aff9a;
+    const int Blue=0xffcb8d,Purple=0xf8aa83,Muted=0xc4b7c2,Panel=0x201c2b,Dark=0x110f1d;
     const int Light=0xfff6ec,Hot=0xff6778,Yellow=0xffd775;
     GUIStyle label,action,number;
     float height,scale;
@@ -25,7 +26,7 @@ public partial class EchoGame {
     }
     bool Button(float x,float y,float w,string s,bool primary=false,float h=42){
         Rect r=new Rect(x,y,w,h);bool hover=GUI.enabled&&r.Contains(Event.current.mousePosition);
-        Fill(x,y,w,h,primary?Blue:hover?0x71543c:0x3c302c);
+        Fill(x,y,w,h,primary?Blue:hover?0x71543c:0x403342);
         Fill(x,y+h-2,w,2,primary?0x895632:hover?Blue:0x725139);
         Center(x,y+(h-34)/2,w,s,17,primary?Dark:Light);
         return GUI.Button(r,GUIContent.none,action);
@@ -43,6 +44,10 @@ public partial class EchoGame {
         height=Screen.height/scale;
         float left=(Screen.width/scale-1440)/2;
         GUI.matrix=Matrix4x4.TRS(new Vector3(left*scale,0,0),Quaternion.identity,Vector3.one*scale);
+        if(mode==Mode.Story||Dying){
+            if(Dying)LastWords(left);else StoryPanel(left);
+            GUI.matrix=old;return;
+        }
         bool interactive=!Frozen&&mode!=Mode.Report&&mode!=Mode.Result;
         GUI.enabled=interactive;
         Fill(-left,0,1440+2*left,height*.1f,Dark);
@@ -50,7 +55,7 @@ public partial class EchoGame {
         if(mode==Mode.Title)TitleUI(left);
         else Hud(left);
         if(captured){
-            Center(970,top+4,455,"ALT  커서    ·    V  화면    ·    P  설정    ·    ESC  정지",16,Muted);
+            Center(970,top+4,455,"R 장전   휠 거리   V 화면   P 설정   Backspace 포기",16,Muted);
         }else if(mode==Mode.Title||mode==Mode.Play||mode==Mode.Intro){
             if(Button(970,top,147,"카메라 설정"))video=true;
             if(Button(1126,top,125,"데모 설정"))OpenSettings();
@@ -87,18 +92,37 @@ public partial class EchoGame {
         Text(52,height-78,430,"WASD 이동    좌클릭 연사    SPACE 점프    SHIFT 구르기",15,Muted);
     }
     void CombatUI(float left){
+        Impact hit=game.impact;
+        if(hit.grade>0){
+            float fade=Mathf.Pow(1f-hit.age/(float)hit.Duration,2);
+            float axis=Mathf.Sin(hit.angle-Forward(yaw).Angle);
+            float top=height*.1f;
+            for(int i=0;i<18;i++){
+                float alpha=(.14f+.09f*hit.grade)*fade*(1-i/18f);
+                Fill(-left+i*4,top,4,height-top,0xe43626,alpha*(1+axis));
+                Fill(1098-i*4,top,4,height-top,0xe43626,alpha*(1-axis));
+                Fill(-left,top+i*2,1102+left,2,0xe43626,alpha*.5f);
+                Fill(-left,height-2-i*2,1102+left,2,0xe43626,alpha*.5f);
+            }
+        }
         // Projection uses the active viewport, including letterboxing and the right panel.
-        Point dir=Forward(yaw);
-        Point delta=game.core-game.pos;
-        float along=Mathf.Clamp(dir.x*delta.x+dir.y*delta.y,95,370);
-        Point target=autoAim?game.core:game.pos+dir*along;
-        Vector3 screen=view.WorldToScreenPoint(ArenaMesh.World(target,autoAim?63+game.pose.height:26));
+        Vector2 middle=view.pixelRect.center;
+        Vector3 screen=autoAim?view.WorldToScreenPoint(ArenaMesh.World(game.core,63*Battle.WardenScale+game.pose.height))
+                              :new Vector3(middle.x,middle.y,1);
         float x=screen.x/scale-left,y=height-screen.y/scale;
+        float kick=KickCurve(reticleAge)*(mintKick?.7f:1);
+        y-=kick*16;
         int tint=autoAim?Yellow:Light;
+        // E follows the camera even when normal rounds are locked to the boss.
+        if(autoAim&&game.CanCorrupt&&game.echoes.Count>0&&game.greenWait==0){
+            float cx=middle.x/scale-left,cy=height-middle.y/scale-(mintKick?kick*16:0);
+            Fill(cx-3,cy-3,6,6,Dark);
+            Fill(cx-2,cy-2,4,4,Green);
+        }
         if(!(autoAim&&game.pose.vanished)&&screen.z>0&&x>-left+18&&x<1084&&y>height*.1f+20&&y<height-24){
             for(int i=-1;i<=1;i+=2){
-                Fill(x+10*i-4,y-1,8,2,tint);
-                Fill(x-1,y+10*i-4,2,8,tint);
+                Fill(x+(10+kick*3)*i-4,y-1,8,2,tint);
+                Fill(x-1,y+(10+kick*3)*i-4,2,8,tint);
             }
             Fill(x-1.5f,y-1.5f,3,3,tint);
         }
@@ -109,81 +133,124 @@ public partial class EchoGame {
             p=Battle.Boss+(p-Battle.Boss)*(1/game.Scale);
             Fill(u+3+p.x*.1875f-size/2,z+3+p.y*.1875f-size/2,size,size,color);
         }
+        if(game.roaming)foreach(Cover c in Battle.Covers)Dot(c.center,c.tree?8:10,0x9b8370);
         if(!game.pose.vanished){
-            Dot(game.core,game.roaming?12:17,Purple);
-            Dot(game.weak,5,Yellow);
+            Dot(game.core,game.roaming?12:17,game.Exposed||game.midnight?Yellow:Purple);
         }
         if(game.PortalVisible)Dot(game.portal,9,Yellow);
         if(game.pattern==Art.Past||game.pattern==Art.Hand||game.pattern==Art.Hunt)Dot(game.anchor,7,Hot);
         foreach(Enemy e in game.enemies)Dot(e.pos,6,Hot);
         foreach(Shot shot in game.shots)if(shot.owner<0)Dot(shot.pos,2,shot.owner==-2?Hot:0xffb869);
-        foreach(Echo e in game.echoes)if(!e.ended)Dot(e.body.Pos,4,0x8598ce);
+        foreach(Echo e in game.echoes)if(!e.ended)Dot(e.body.Pos,e.fallen?9:5,e.fallen?Hot:e.saved>0?Yellow:e.pulse>0?Green:0x8598ce);
         for(int i=1;i<=3;i++)Dot(game.pos+Forward(yaw)*(i*21),3,Light);
         Dot(game.pos,7,Blue);
         Fill(u,z-36,186,33,Dark,.86f);
-        Center(u,z-37,186,autoAim?"Q   자동 조준 켜짐":"Q   자동 조준 꺼짐",15,autoAim?Yellow:Blue);
+        Center(u,z-37,186,autoAim?"자동 조준 켜짐":"자동 조준 꺼짐",15,autoAim?Yellow:Blue);
     }
     void Hud(float left){
         Battle b=game;float y=height*.05f-18;
         Text(24,y,175,"LOOP   "+b.Loop.ToString("00")+" / 07",19,Blue);
-        Text(194,y-12,410,"크로노 이터      "+(b.midnight?"자정":b.roaming?"P"+b.Stage+"   "+Battle.ArtNames[(int)b.pattern]:b.phase?"기억의 각성":"초침"),17,Purple);
+        Text(194,y-12,410,"크로노 이터      "+(b.midnight&&b.roaming?"자정 · 최후의 발악":b.midnight?"자정 · 총공격":b.Exposed?"반격 기회":b.roaming?"P"+b.Stage+"   "+Battle.ArtNames[(int)b.pattern]:b.phase?"기억의 각성":"초침"),17,Purple);
         Text(592,y-12,198,b.bossHP.ToString("N0")+" / "+rules.bossHP.ToString("N0"),16,Light,TextAnchor.MiddleRight);
-        Fill(194,y+26,596,10,0x353456);Fill(194,y+26,596*b.bossHP/(float)rules.bossHP,10,b.phase?Hot:Purple);
+        Fill(194,y+26,596,10,0x353456);Fill(194,y+26,596*b.bossHP/(float)rules.bossHP,10,b.Exposed||b.midnight?Yellow:b.phase?Hot:Purple);
         Center(800,y,152,((b.Limit-b.frame)/60f).ToString("0.0")+"s",27,Blue);
         Fill(0,height*.1f-4,1102*b.frame/(float)b.Limit,4,Blue);
         Fill(1102,height*.1f,338+left,height,Panel);
         float v=height*.1f+25;
         Text(1128,v,280,"현재의 나      "+(rules.invincible?"무적   ":"")+b.hp+" / "+b.maxHP,20,Blue);
-        Fill(1128,v+46,282,11,0x373858);Fill(1128,v+46,282f*b.hp/b.maxHP,11,Blue);
+        Fill(1128,v+46,282,11,0x373858);
+        if(b.frame<b.hitUntil){
+            Fill(1128,v+46,282f*Mathf.Min(b.maxHP,b.hp+b.lastHit)/b.maxHP,11,Hot);
+            Text(1340,v,70,"−"+b.lastHit,19,Hot,TextAnchor.MiddleRight);
+        }
+        Fill(1128,v+46,282f*b.hp/b.maxHP,11,Blue);
         int color=b.tired>0?Hot:0x83efad;
         Text(1128,v+71,282,"스태미나   "+Mathf.FloorToInt(b.stamina)+" / 100",17,color);
-        Text(1300,v+71,110,b.tired>0?"부족":b.rollFrame>0?b.Dodging?"회피":"구르기":b.lift>0?"공중":"",16,color,TextAnchor.MiddleRight);
+        Text(1300,v+71,110,b.impact.Down?"넘어짐":b.tired>0?"부족":b.rollFrame>0?b.Dodging?"회피":"구르기":b.lift>0?"공중":"",16,color,TextAnchor.MiddleRight);
         Fill(1128,v+113,282,8,0x373858);Fill(1128,v+113,282*b.stamina/100,8,color);
         Text(1128,v+143,280,"과거의 잔재",20);
+        if(b.bondLock>0)Text(1260,v+143,150,"결속 차단 "+(b.bondLock/60f).ToString("0.0"),16,Hot,TextAnchor.MiddleRight);
         if(b.roaming&&b.pattern==Art.Hunt)Text(1270,v+143,140,"표적   "+(b.hunt+1).ToString("00"),16,Hot,TextAnchor.MiddleRight);
         for(int i=0;i<6;i++){
-            float z=v+188+49*i;Fill(1128,z,282,41,0x32292a);
+            float z=v+188+49*i;Fill(1128,z,282,41,0x332b3a);
             Text(1138,z+3,38,(i+1).ToString("00"),16,ArenaMesh.Palette[i]);
             if(i>=b.echoes.Count){Text(1180,z+3,220,"기록 없음",16,0x978371);continue;}
             Echo e=b.echoes[i];
-            Text(1173,z+3,133,e.tape.effect<0?"각인 없음":Names[e.tape.effect],16,e.ended?Muted:Light);
-            string s=b.pattern==Art.Hunt&&i==b.hunt&&!e.ended&&e.saved==0?(e.bound?"보호 중":"사냥 표적"):e.failed?"구원 실패":e.ended?"종료":e.saved>0?"구원":e.jam>0?"간섭 "+(e.jam/60f).ToString("0.0"):e.bound?"결속":"재생";
-            Text(1304,z+3,94,s,16,b.pattern==Art.Hunt&&i==b.hunt&&!e.bound?Hot:e.saved>0?Yellow:e.jam>0?Purple:Blue,TextAnchor.MiddleRight);
-            if(!e.ended&&e.saved==0)Fill(1128,z+39,282*Mathf.Clamp01(1f-b.frame/(float)e.tape.frames.Count),2,Blue);
+            bool target=(b.pattern==Art.Hunt&&i==b.hunt)||(b.Ritual&&b.pattern!=Art.Toll&&e==b.RitualTarget&&!b.interrupted);
+            string name=e.fallen?"타락  ·  "+Mathf.Max(0,Battle.CleanseCost-e.purified):e.tape.effect<0?"각인 없음":Names[e.tape.effect];
+            Text(1173,z+1,129,name,15,e.fallen?Hot:e.jam>0&&!e.ended?Muted:e.saved>0?Yellow:Light);
+            string s=e.ended?(e.tape.effect<0?"종료":e.failed?"실패 · 유지":"각인 유지"):
+                e.saved>0?(e.tape.effect<0?"구원 · 지원":e.tape.effect==2||e.tape.effect==9?"구원 · 강화":"구원 150%"):
+                e.fallen?"복귀 "+((b.ReturnTicks-e.fallenAge)/60f).ToString("0.0")+"초":
+                e.jam>0?"간섭 "+(e.jam/60f).ToString("0.0"):e.pulse>0?"정화 완료":
+                e.taint>0?"오염 "+e.taint+"%":target?"표적":e.body.Loading?"장전 중":e.bound?"결속":"재생";
+            Text(1294,z+1,104,s,15,e.fallen||target||e.taint>=70?Hot:e.pulse>0?Green:e.saved>0?Yellow:e.jam>0?Purple:Blue,TextAnchor.MiddleRight);
+            if(!e.ended&&e.saved==0){
+                Fill(1128,z+39,282*Mathf.Clamp01(1f-b.frame/(float)e.tape.frames.Count),2,Blue);
+                if(e.taint>0)Fill(1128,z+34,282*(e.fallen?1-e.fallenAge/(float)b.ReturnTicks:e.taint*.01f),3,Hot);
+            }
         }
         Text(1128,v+500,305,"누적 피해    "+b.total.ToString("N0"),21);
-        Text(1128,v+540,300,"나  "+b.record.damage+"      잔재  "+(b.total-b.record.damage),16,Blue);
-        Text(1128,v+583,303,"SPACE 점프  20     SHIFT 구르기  32",15,Yellow);
-        Text(1128,v+611,303,"마우스 시점   휠 거리   ALT 커서",15,Muted);
-        Text(1128,v+640,303,"P 설정    V 화면    R 포기    ESC 정지",15,Muted);
+        if(b.frame<b.resonanceUntil)Text(1302,v+500,104,"공명 +"+b.resonanceBonus,16,Green,TextAnchor.MiddleRight);
+        Text(1128,v+528,300,"나  "+b.record.damage+"      잔재  "+(b.total-b.record.damage),16,Blue);
+        SkillRow(b,v+604);
+        if(height>856)Center(1114,v+708,312,"ALT 커서   ·   ESC 정지   ·   R 장전",15,Muted);
         if(mode==Mode.Play){
             foreach(Echo e in b.echoes){
-                if(e.ended)continue;
-                Vector3 q=view.WorldToScreenPoint(ArenaMesh.World(e.body.Pos,55+e.body.lift));
+                if(e.ended||e.saved>0)continue;
+                Vector3 q=view.WorldToScreenPoint(ArenaMesh.World(e.body.Pos,55*Battle.PilgrimScale+e.body.lift));
                 if(q.z<=0||!view.pixelRect.Contains(q)||q.y>view.pixelRect.yMax-36*scale||q.x/scale-left>1050)continue;
                 int remain=e.tape.frames.Count-b.frame;
                 bool ready=e.saved==0&&remain<=180&&e.tape.reason=="death"&&e.tape.frames.Count>=rules.rescueMinTime*60;
-                Center(q.x/scale-left-55,height-q.y/scale-35,110,(b.echoes.IndexOf(e)+1).ToString("00")+(ready?" · "+(remain/60f).ToString("0.0"):""),15,ready||e.saved>0?Yellow:Blue);
+                string tag=(b.echoes.IndexOf(e)+1).ToString("00");
+                if(e.fallen)tag+="  타락 "+((b.ReturnTicks-e.fallenAge)/60f).ToString("0.0");
+                else if(e.pulse>0)tag+="  정화";
+                else if(ready)tag+=" · "+(remain/60f).ToString("0.0");
+                else if(e.taint>0)tag+="  "+e.taint+"%";
+                Center(q.x/scale-left-68,height-q.y/scale-35,136,tag,15,e.fallen||e.taint>=70?Hot:e.pulse>0?Green:ready||e.saved>0?Yellow:Blue);
             }
-            if(ThirdPerson)CombatUI(left);
-            if(b.roaming&&b.pattern!=Art.None&&!b.midnight){
-                int remaining=b.beat-b.age;
+            if(ThirdPerson){
+                CombatUI(left);
+                if(b.roaming)AmmoDisplay(b);
+            }
+            if((b.Exposed&&!(b.pattern==Art.Bell&&b.WaveRadius<(b.pos-b.landing).Length+14))||b.midnight){
+                int remaining=b.midnight?b.Limit-b.frame:b.OpeningLeft;
+                string label=b.FinalVisible?"교차선 회피":b.midnight?"자정 · 총공격":"반격 기회";
+                string mult="피해 ×"+b.BossMultiplier(true).ToString("0.#");
+                if(!b.midnight&&b.buff[1]>0)mult="나 ×"+b.BossMultiplier(true).ToString("0.#")+"   잔재 ×"+b.BossMultiplier(false).ToString("0.#");
+                string seconds=(Mathf.Ceil(remaining/6f)/10f).ToString("0.0")+"초";
+                float fraction=b.midnight?remaining/(float)Battle.MidnightTicks:remaining/(float)b.OpeningTicks;
+                CastBar(v,label+"    ·    "+seconds,mult+(b.FinalVisible?"     바닥 교차선 이탈":""),fraction,Yellow);
+            }else if(b.roaming&&b.pattern!=Art.None){
+                int remaining=b.beat-b.age,duration=b.beat;
+                if(b.CastingRewind){duration=Battle.Windup;remaining=duration-b.age;}
+                if(b.Stasis)duration=Battle.FreezeDuration;
+                if(b.bondLock>0){duration=4*Battle.FPS;remaining=b.bondLock;}
+                if(b.interrupted&&b.Ritual||b.pattern==Art.HealthRewind&&b.rewindBlocked)remaining=0;
                 if(b.pattern==Art.Sweep&&remaining<0&&remaining>-(b.Passes-1)*48)remaining=(remaining%48+48)%48;
                 if(b.pattern==Art.Feint&&remaining< -26)remaining+=59;
                 if(b.pattern==Art.Rift||b.pattern==Art.Collapse){
                     int n=b.pattern==Art.Rift?5:12;
                     for(int i=1;i<n&&remaining<0;i++)remaining=b.Delay(i)-b.age;
                 }
-                Fill(316,v-10,470,44,Dark,.90f);
-                Center(320,v-6,462,b.Tip+(remaining>0?"     "+(remaining/60f).ToString("0.0")+"초":""),17,remaining<15?Yellow:Light);
-                Fill(316,v+31,470*(1-Mathf.Clamp01((float)remaining/b.beat)),3,remaining<15?Yellow:Hot);
+                bool safe=b.InCover;
+                int signal=safe?Green:b.pattern==Art.Erase?Hot:b.Stasis?0x72f2ff:remaining<15?Yellow:Light;
+                string timer=remaining>0?"    ·    "+(Mathf.Ceil(remaining/6f)/10f).ToString("0.0")+"초":"";
+                string info=safe?"엄폐 중   ·   공격이 끝날 때까지 유지":b.Tip;
+                if(!safe&&b.pattern==Art.Sweep)info="바위나 나무 뒤로 이동하거나 점프";
+                if(!safe&&b.pattern==Art.Bell&&b.age>=b.beat)info="충격파를 향해 점프하거나 엄폐";
+                string extra=b.Exposed?"    ·    반격 ×"+b.BossMultiplier(true).ToString("0.#"):"";
+                CastBar(v,Battle.ArtNames[(int)b.pattern]+timer+extra,info,1-(float)remaining/Mathf.Max(1,duration),signal);
             }
-            if(b.frame<b.noticeUntil)Center(260,v+39,580,b.message,18,Yellow);
+            if(b.frame<b.noticeUntil)Center(260,v+55,580,b.message,18,Yellow);
         }
-        if(mode==Mode.Intro||mode==Mode.Finale){
+        if(mode==Mode.Intro&&b.echoes.Count>0){
+            Fill(342,v-6,418,45,Dark,.86f);
+            Center(343,v,416,"LOOP  "+b.Loop.ToString("00")+"    ·    잔재 "+b.echoes.Count+"명 합류",19,Blue);
+        }else if(mode==Mode.Intro||mode==Mode.Finale){
             Fill(0,height/2-76,1102,152,Dark,.88f);
             Center(0,height/2-39,1102,mode==Mode.Intro?"LOOP    "+b.Loop.ToString("00")+" / 07":b.bossHP==0?"시간을 넘어섰습니다":"시간이 멈췄습니다",32,Blue);
-            Center(0,height/2+18,1102,ThirdPerson&&mode==Mode.Intro?"마우스 360° 회전    ·    왼쪽 버튼 연사    ·    Q 자동 조준":b.Loop==1?"노란 약점을 조준하고 마우스 왼쪽을 길게 누르세요.":"잔재에 다가가면 간섭을 해제합니다.",19);
+            Center(0,height/2+18,1102,ThirdPerson&&mode==Mode.Intro?"좌클릭 사격    ·    R 장전    ·    ALT 커서    ·    ESC 정지":b.Loop==1?"큰 기술 뒤 금빛으로 변한 보스를 공격하세요.":"잔재에 다가가면 간섭을 해제합니다.",19);
         }
         if(mode==Mode.Replay||mode==Mode.Rewind)Center(0,v,1102,(mode==Mode.Replay?"전체 기록 ×4":"시간 되감기")+"     ENTER 건너뛰기",22,Blue);
     }
@@ -193,12 +260,19 @@ public partial class EchoGame {
         return y+96;
     }
     void VideoUI(){
-        float y=Window("카메라 설정",350);
+        float y=Window("카메라 설정",442);
         Text(460,y,520,"마우스 감도     "+sensitivity.ToString("0.00")+"×",18,Blue);
         sensitivity=GUI.HorizontalSlider(new Rect(460,y+45,520,24),sensitivity,.2f,2.5f);
-        Text(460,y+82,520,"마우스 360° 회전    ·    휠 거리    ·    Q / 휠 클릭 자동 조준",16,Muted);
-        if(Button(460,y+122,520,"시점과 감도 초기화")){yaw=0;pitch=30;zoom=8;sensitivity=1;}
-        if(Button(460,y+184,520,"확인",true)){
+        Text(460,y+70,520,"카메라 거리     "+zoom.ToString("0.00")+" m    ·    휠로 조절",17,Muted);
+        zoom=GUI.HorizontalSlider(new Rect(460,y+114,520,24),zoom,1.85f,10.5f);
+        if(Button(460,y+158,250,"왼쪽 어깨",leftShoulder))leftShoulder=true;
+        if(Button(730,y+158,250,"오른쪽 어깨",!leftShoulder))leftShoulder=false;
+        if(Button(460,y+217,520,"시점과 감도 초기화")){
+            yaw=0;pitch=DefaultPitch;zoom=DefaultDistance;sensitivity=1;leftShoulder=false;
+        }
+        if(Button(460,y+276,520,"확인",true)){
+            PlayerPrefs.SetInt(Key+"leftShoulder",leftShoulder?1:0);
+            PlayerPrefs.SetFloat(Key+"distance",zoom);
             PlayerPrefs.SetFloat(Key+"sensitivity",sensitivity);
             PlayerPrefs.Save();video=false;
         }
@@ -206,9 +280,9 @@ public partial class EchoGame {
     void PauseUI(){
         if(help){
             float y=Window("플레이 방법",610);
-            string[] hints={"WASD 이동   ·   마우스 왼쪽 버튼을 길게 눌러 연사",
-                "마우스 360° 회전   /   휠 거리   /   Q 또는 휠 클릭 자동 조준",
-                "SPACE 점프로 낮은 탄 회피   /   SHIFT 구르기","한 루프 안에 노란 약점을 노려 보스를 처치하세요.","사망하거나 시간이 끝나면 과거의 나와 함께 도전합니다.","잔재가 피격되면 사격과 각인이 잠시 멈춥니다.","사망 시점에 간섭을 막으면 잔재가 구원됩니다.","보스 체력이 절반이 되면 과거의 위치를 공격합니다.","F1 루프 넘기기     F2 저장     F3 불러오기     F4 무적"};
+            string[] hints={"WASD 이동   ·   좌클릭 연사   ·   R 장전   ·   Backspace 포기",
+                "마우스 회전   /   휠 거리   /   ALT 커서   /   P → 전투에서 자동 조준",
+                "SPACE 점프로 낮은 탄 회피   /   SHIFT 구르기","큰 기술 뒤 금빛 시계가 뜨면 보스 전신에 추가 피해","E 정화탄으로 타락과 간섭 해제   /   타락 잔재는 일반 사격도 가능","2페이즈부터 타락 주의   /   시간 말소는 엄폐 또는 구르기","사망 시점에 간섭을 막으면 잔재가 구원됩니다.","자정에는 피해 2배   /   바닥의 교차선을 피하세요","F1 루프 넘기기     F2 저장     F3 불러오기     F4 무적"};
             for(int i=0;i<hints.Length;i++)Text(460,y+i*44,532,hints[i],15,i%2==0?Blue:Light);
             if(Button(460,y+419,520,"닫기",true))help=false;
             return;
@@ -229,7 +303,7 @@ public partial class EchoGame {
             int j=choices[i];
             if(Button(460,y+106+i*71,520,(i+1)+"     "+Names[j]+"     ·     "+(j==4?"스태미나 회복 대기 −40%":Descriptions[j]),false,56)){Choose(i);return;}
         }
-        Text(460,y+329,530,"잔재가 간섭을 받으면 각인 효과도 잠시 멈춥니다.",17,Muted);
+        Text(460,y+329,530,"소멸 후에도 각인은 유지되며 구원하면 강화됩니다.",17,Muted);
     }
     void ResultUI(){
         Fill(0,0,1440,height,Dark,.75f);
@@ -240,7 +314,7 @@ public partial class EchoGame {
         int score=(8-game.Loop)*1000+rescued*200-lost*150+game.hp*100;
         string rank=game.Loop<=5&&lost==0?"S":game.Loop<=6?"A":"B";
         Text(460,y,520,"LOOP   "+game.Loop+" / 7       피해 "+game.total+"     구원 "+rescued+"     실패 "+lost,18,Blue);
-        Text(460,y+64,520,won?rank+" 등급     "+score+"점":"노란 약점과 자정의 코어를 집중 공격하세요.",20,Yellow);
+        Text(460,y+64,520,won?rank+" 등급     "+score+"점":"큰 기술 직후의 반격 기회와 자정에 집중 공격하세요.",20,Yellow);
         if(Button(460,y+144,250,"기록 재생"))SetMode(Mode.Replay);
         if(Button(730,y+144,250,"타이틀")){game=null;history.Clear();SetMode(Mode.Title);}
         if(Button(460,y+217,520,"다시 하기",true))StartGame(false);
@@ -261,56 +335,102 @@ public partial class EchoGame {
         return Mathf.Clamp(Mathf.Round(next/step)*step,low,high);
     }
     int Number(string name,int value,int low,int high){return Mathf.RoundToInt(Slider(name,value,low,high,1));}
+    int PowerField(string title,int value,int row,int col){
+        float x=998+col*205,y=145+row*68;
+        Text(x,y,138,title,15);
+        int next=Mathf.RoundToInt(GUI.HorizontalSlider(new Rect(x,y+40,187,20),value,0,100));
+        string shown=value.ToString();
+        string typed=GUI.TextField(new Rect(x+137,y,50,32),shown,3,number);
+        int edited;
+        if(typed!=shown&&int.TryParse(typed,out edited))next=edited;
+        return Mathf.Clamp(next,0,100);
+    }
+    void DamagePanel(){
+        HitPower hit=draft.power;
+        hit.hand=PowerField("멈춰진 초침",hit.hand,0,0);
+        hit.sweep=PowerField("시계 베기",hit.sweep,0,1);
+        hit.past=PowerField("과거의 처형",hit.past,1,0);
+        hit.rift=PowerField("시간 균열",hit.rift,1,1);
+        hit.bell=PowerField("종말의 종",hit.bell,2,0);
+        hit.collapse=PowerField("시계 붕괴",hit.collapse,2,1);
+        hit.feint=PowerField("가짜 빈틈 1타",hit.feint,3,0);
+        hit.counter=PowerField("가짜 빈틈 2타",hit.counter,3,1);
+        hit.reverse=PowerField("시간 역행",hit.reverse,4,0);
+        hit.stop=PowerField("시간 정지",hit.stop,4,1);
+        hit.mark=PowerField("기억의 낙인",hit.mark,5,0);
+        hit.bullet=PowerField("보스 일반 탄",hit.bullet,5,1);
+        if(game!=null&&!game.roaming)hit.charger=PowerField("돌진충",hit.charger,6,0);
+        else hit.ram=PowerField("추의 강타",hit.ram,6,0);
+        hit.turret=PowerField("포탑",hit.turret,6,1);
+        hit.lastStand=PowerField("최후의 발악",hit.lastStand,7,0);
+        Text(1204,628,188,"보스 공격력  "+draft.bossDamage+"%",16,Blue);
+        Text(998,686,400,"잔재 사냥은 잔재에게만 간섭을 일으킵니다.",15,Muted);
+    }
     void SettingsUI(){
         Fill(960,0,480,height,Panel);
         Text(998,26,340,"데모 설정",25);
         if(Button(1342,21,49,"×")){draft=null;return;}
-        string[] sections={"능력","전투","잔재","패턴"};
-        for(int i=0;i<4;i++)if(Button(998+100*i,86,93,sections[i],i==tab))tab=i;
+        string[] sections={"능력","전투","잔재","패턴","피해"};
+        for(int i=0;i<sections.Length;i++)if(Button(998+80*i,86,73,sections[i],i==tab))tab=i;
         cursor=151;
-        int bonus=game==null?0:game.buff[3];
+        int bonus=game==null?0:game.HealthBonus;
         if(tab==0){
             int prev=draft.playerHP;
-            draft.playerHP=Number("캐릭터 기본 체력",prev,1,100);
+            draft.playerHP=Number("캐릭터 기본 체력",prev,1,500);
             if(prev!=draft.playerHP)playerNow=draft.playerHP+bonus;
             if(game!=null)playerNow=Number("캐릭터 현재 체력",playerNow,1,draft.playerHP+bonus);
-            draft.damage=Number("캐릭터 공격력",draft.damage,1,500);
+            draft.damage=Number("리볼버 한 발 피해",draft.damage,1,500);
             prev=draft.bossHP;
             draft.bossHP=Number("보스 최대 체력",prev,1,100000);
             if(prev!=draft.bossHP)bossNow=draft.bossHP;
             if(game!=null)bossNow=Number("보스 현재 체력",bossNow,1,draft.bossHP);
-            draft.bossDamage=Number("보스 공격력",draft.bossDamage,0,100);
+            draft.bossDamage=Number("보스 공격력 (%)",draft.bossDamage,0,300);
             if(Button(998,cursor,393,draft.invincible?"무적 모드     ON":"무적 모드     OFF",draft.invincible))draft.invincible=!draft.invincible;
             Text(998,cursor+60,410,"기본 체력을 바꾸면 현재 체력도 회복됩니다.",16,Muted);
         }else if(tab==1){
             draft.move=Number("이동 속도",draft.move,80,600);
-            draft.rate=Number("초당 발사 수",draft.rate,1,24);
-            draft.weak=Number("약점 피해 배율",draft.weak,1,10);
+            draft.rate=Number("리볼버 초당 발사 수",draft.rate,1,24);
+            draft.reloadSeconds=Slider("장전 시간 (초)",draft.reloadSeconds,.5f,3,.05f);
+            draft.weak=Number("반격 피해 배율",draft.weak,1,10);
             draft.bossSpeed=Number("보스 탄속 (%)",draft.bossSpeed,20,250);
-            draft.enemyDamage=Number("일반 적 공격력",draft.enemyDamage,0,100);
+            draft.enemyDamage=Number("일반 적 공격력 (%)",draft.enemyDamage,0,300);
+            if(Button(998,cursor,393,draft.autoAim?"보스 자동 조준     ON":"보스 자동 조준     OFF",draft.autoAim))
+                draft.autoAim=!draft.autoAim;
+            cursor+=52;
+            draft.knockback=Number("피격 넉백 거리 (%)",draft.knockback,0,150);
+            Text(998,cursor,400,"자동 조준 잔재는 0.25초 전의 위치를 조준합니다.",15,Muted);
         }else if(tab==2){
             draft.echoDamage=Number("잔재 공격력",draft.echoDamage,0,500);
             draft.bondRadius=Number("결속 반경",draft.bondRadius,20,250);
             draft.interferenceDuration=Slider("일반 간섭 (초)",draft.interferenceDuration,.5f,10,.5f);
             draft.markDuration=Slider("낙인 간섭 (초)",draft.markDuration,.5f,15,.5f);
+            draft.returnSeconds=Number("타락 후 자동 복귀 (초)",draft.returnSeconds,1,30);
             draft.rescueMinTime=Number("구원 최소 생존 시간 (초)",draft.rescueMinTime,1,30);
             GUI.enabled=game==null;
             draft.loopDuration=Number("루프 길이 (초)",draft.loopDuration,30,120);
             GUI.enabled=true;
             Text(998,cursor,400,"루프 길이는 타이틀에서만 변경됩니다.",16,Muted);
-        }else{
+        }else if(tab==4)DamagePanel();
+        else{
             bool mobile=game==null||game.roaming;
             if(!mobile){
                 Text(998,161,408,"이전 클래식 기록에서는 패턴 연습을 사용할 수 없습니다.",16,Yellow);
             }else{
-                Text(998,151,405,"이동 보스   /   반복 연습할 공격 선택",17,Blue);
-                if(Button(998,201,393,"자동    ·    보스 체력에 따라 전환",selected==Art.None))selected=Art.None;
-                for(int i=1;i<Battle.ArtNames.Length;i++){
-                    if(Button(998+200*((i-1)%2),259+57*((i-1)/2),193,Battle.ArtNames[i],(int)selected==i))selected=(Art)i;
+                for(int i=0;i<Battle.ArtNames.Length;i++){
+                    Art art=(Art)i;
+                    string title=art==Art.None?"자동":Battle.ArtNames[i];
+                    if(Button(998+200*(i%2),146+44*(i/2),193,title,selected==art,39))selected=art;
                 }
-                Text(998,555,410,"잔재 사냥에는 생존 중인 잔재가 필요합니다.",15,Muted);
-                Text(998,590,410,"자정에는 연습을 멈추고 코어가 노출됩니다.",15,Muted);
-                Text(998,625,410,"연습 선택은 게임을 종료하면 초기화됩니다.",15,Muted);
+                int threshold=selected==Art.HealthRewind?30:Battle.RequiredStage(selected)==3?20:Battle.RequiredStage(selected)==2?50:0;
+                string hint=threshold==0?"선택한 패턴을 반복합니다. 자정에는 중단됩니다.":
+                    selected==Art.HealthRewind?"체력 30% 이하 · 루프당 1회, 직접 피해 100으로 저지":
+                    threshold==20?"3페이즈 · 나무와 바위 뒤 청록 구역에서 엄폐":
+                    "2페이즈부터 · 재생 중인 잔재가 필요합니다.";
+                Text(998,598,410,hint,15,Muted);
+                if(game!=null&&threshold>0){
+                    int required=Mathf.Max(1,draft.bossHP*threshold/100);
+                    if(Button(998,644,393,"보스 체력 "+threshold+"%로 설정",bossNow==required))bossNow=required;
+                }else Text(998,644,410,"전투 중에 보스 체력을 낮춰 연습할 수 있습니다.",15,Muted);
             }
         }
         if(Button(998,height-82,165,"기본값 복원")){
@@ -321,7 +441,7 @@ public partial class EchoGame {
             rules=draft;draft=null;
             training=selected;
             if(game!=null){game.Apply(rules,playerNow,bossNow);game.Practice(training);}
-            PlayerPrefs.SetString(Key+"rules",JsonUtility.ToJson(rules));PlayerPrefs.Save();
+            PlayerPrefs.SetString(CombatKey,JsonUtility.ToJson(rules));PlayerPrefs.Save();
             Notify("설정을 적용했습니다.");
         }
     }

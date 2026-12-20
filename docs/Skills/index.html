@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>잔재의 기록 · 크로노 이터 전투 도감</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 18% 0%,#382129,#151217 54%,#100f13);color:#f4e7d5;min-height:100vh;font:15px/1.65 "Malgun Gothic",sans-serif}
+main{width:min(94%,1440px);margin:auto;padding:3vh 0}header,footer,.actions,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #89654e73;padding-bottom:18px;margin-bottom:22px}
+small,.num{color:#d6a776;letter-spacing:.15em;font:14px Georgia,serif;letter-spacing:.13em}h1,h2{font:600 clamp(21px,2.1vw,34px) Georgia,"Batang",serif;margin:4px 0}
+section{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,25%);gap:24px}article{min-width:0}
+video{display:block;background:#100e10;width:100%;max-height:65vh;aspect-ratio:1100/810}
+nav{overflow:auto;scrollbar-color:#815135 #191418;height:min(78vh,66vw);padding-right:6px}
+button,a{cursor:pointer;font:inherit;text-decoration:none;color:inherit;border:1px solid #614738;background:#201a1d;padding:8px 13px}
+button:hover,a:hover,button[aria-pressed=true]{background:#432e25;color:#fcce95}button:focus-visible,a:focus-visible{outline:2px solid #ecbf88}button:disabled{opacity:.4;cursor:default}
+nav button{text-align:left;display:grid;align-items:center;width:100%;grid-template-columns:85px 1fr;gap:13px;margin:0 0 5px;padding:7px;border:1px solid transparent;background:#ffffff04}
+nav button[aria-current=true]{border-color:#c49056;background:#493126}img{width:100%;display:block}
+b{display:block;font-size:16px}h2{font-size:25px}p{margin:8px 0;color:#d6c5b9;word-break:keep-all}
+.row{margin-top:15px}.num{margin-right:12px}footer{margin-top:22px;border-top:1px solid #684d3980;padding-top:12px;font-size:13px;color:#b69e91}
+@media(max-width:820px){section{display:block}nav{margin-top:24px;height:46vh}video{max-height:50vh}main{padding-top:14px}header{margin-bottom:12px}button,a{padding:7px 10px}.actions{gap:6px}}
+</style>
+<main><header><div><small>ECHO ROOM　/　ARCHIVE</small><h1>크로노 이터 전투 도감</h1></div>
+<div class="actions"><button id="playAll" aria-pressed="false">연속 재생</button><button id="repeat" aria-pressed="false">한 장면 반복</button></div></header>
+<section><article><video controls playsinline preload="metadata" aria-label="스킬 시연 영상"></video>
+<div class="row"><h2 id="name" aria-live="polite"></h2><div class="actions"><button id="prev">← 이전</button><button id="next">다음 →</button><a id="open">MP4 열기</a></div></div><p id="tip"></p>
+</article><nav aria-label="전체 스킬 목록"></nav></section>
+<footer><span>보스 패턴 20종　·　플레이어 정화탄 1종</span><span>Unity 연습 전투　/　촬영용 시점과 편집한 배경음악 사용</span></footer></main>
+<script>
+const list=[{"id": "01", "title": "멈춰진 초침", "tip": "순간이동 후 뛰어오릅니다. 바닥 시계판에서 벗어나세요.", "seconds": "3.4초"}, {"id": "02", "title": "시계 베기", "tip": "회전하는 시곗바늘을 넘거나 바위 뒤에 숨으세요.", "seconds": "3.1초"}, {"id": "03", "title": "시간 역행", "tip": "멈췄던 탄이 보스에게 되돌아갑니다. 돌아오는 길을 비우세요.", "seconds": "2.8초"}, {"id": "04", "title": "과거의 처형", "tip": "3초 전에 서 있던 자리로 돌아가 공격합니다.", "seconds": "3.9초"}, {"id": "05", "title": "시간 균열", "tip": "균열이 차례로 터집니다. 빛나는 선 사이로 이동하세요.", "seconds": "3.5초"}, {"id": "06", "title": "가짜 빈틈", "tip": "첫 공격이 끝나도 거리를 두세요. 두 번째 공격이 더 넓습니다.", "seconds": "2.5초"}, {"id": "07", "title": "종말의 종", "tip": "종이 떨어지면 바닥을 따라 퍼지는 파동을 뛰어넘으세요.", "seconds": "4.3초"}, {"id": "08", "title": "잔재 사냥", "tip": "보스가 잔재의 경로를 거슬러 올라갑니다. 결속으로 보호하세요.", "seconds": "3.5초"}, {"id": "09", "title": "시간 정지", "tip": "멈춰 있는 탄 사이로 이동해 다시 움직일 때를 대비하세요.", "seconds": "3.1초"}, {"id": "10", "title": "시계 붕괴", "tip": "12시 방향부터 차례로 폭발합니다. 지나간 칸으로 이동하세요.", "seconds": "5.6초"}, {"id": "11", "title": "기억 오염", "tip": "잔재에 타락도 70을 주입합니다. 보스에게 피해 120을 주세요.", "seconds": "3.8초"}, {"id": "12", "title": "검은 종소리", "tip": "모든 잔재의 타락도가 오릅니다. 붉은 결정 두 개를 깨세요.", "seconds": "6.3초"}, {"id": "13", "title": "망각의 사슬", "tip": "결속을 차단합니다. 사슬 가운데의 결정을 쏘세요.", "seconds": "2.8초"}, {"id": "14", "title": "반전된 기억", "tip": "타락도 70 이상의 잔재가 1.5초 뒤 타락합니다. E로 정화하세요.", "seconds": "2.8초"}, {"id": "15", "title": "자아 침식", "tip": "가장 큰 피해를 준 잔재를 노립니다. 사슬의 결정을 쏘세요.", "seconds": "4.3초"}, {"id": "16", "title": "시간 말소", "tip": "맞으면 즉사합니다. 보스와 나 사이에 바위나 나무를 두세요.", "seconds": "4.2초"}, {"id": "17", "title": "체력 역행", "tip": "2초 안에 피해 100을 주면 3초간의 정지와 체력 복구를 막습니다.", "seconds": "6.1초"}, {"id": "18", "title": "추의 강타", "tip": "돌진 경로를 벗어나세요. 정면 강타에 맞으면 멀리 날아갑니다.", "seconds": "2.7초"}, {"id": "19", "title": "시계탑 소환", "tip": "보스가 손을 들어 시계탑을 소환합니다. 두 발로 파괴할 수 있습니다.", "seconds": "3.9초"}, {"id": "20", "title": "최후의 발악", "tip": "마지막 8초에 교차하는 사슬을 피하세요. 보스가 받는 피해는 2배입니다.", "seconds": "2.5초"}, {"id": "21", "title": "정화탄", "tip": "초록빛 탄환을 타락한 잔재에게 발사합니다. 금빛이 돌아오면 아군입니다.", "seconds": "3.8초"}], el=id=>document.getElementById(id), v=document.querySelector('video'), nav=document.querySelector('nav');
+let at=0, seq=false;
+list.forEach((c,i)=>{
+ const btn=document.createElement('button');
+ btn.innerHTML='<img alt="" src="'+c.id+'.jpg"><span><small>'+c.id+'　/　'+c.seconds+'</small><b>'+c.title+'</b></span>';
+ btn.onclick=()=>select(i,true);nav.append(btn);
+});
+function play(){v.play().catch(()=>{});}
+function select(i,go){
+ if(i<0||i>=list.length)return;
+ at=i;const c=list[i];v.poster=c.id+'.jpg';v.src=c.id+'.mp4';el('open').href=v.src;
+ el('name').innerHTML='<span class="num">'+c.id+'</span>'+c.title;
+ el('tip').textContent=c.tip;el('prev').disabled=!i;el('next').disabled=i===list.length-1;
+ Array.from(nav.children).forEach((b,j)=>b.setAttribute('aria-current',String(j===i)));
+ const r=nav.children[i].getBoundingClientRect(),fr=nav.getBoundingClientRect();
+ if(r.top<fr.top)nav.scrollTop+=r.top-fr.top;
+ if(r.bottom>fr.bottom)nav.scrollTop+=r.bottom-fr.bottom;
+ if(go)play();
+}
+function mode(s,l){seq=s;v.loop=l;el('playAll').setAttribute('aria-pressed',String(s));el('repeat').setAttribute('aria-pressed',String(l));}
+el('next').onclick=()=>select(at+1,true);el('prev').onclick=()=>select(at-1,true);
+el('playAll').onclick=()=>{mode(!seq,false);if(seq){if(at===20)select(0,true);else play()}};
+el('repeat').onclick=()=>{mode(false,!v.loop);if(v.loop)play()};
+v.onended=()=>{if(seq){if(at<20)select(at+1,true);else mode(false,false)}};
+document.addEventListener('keydown',e=>{if(e.target===v||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='ArrowLeft')select(at-1,true);if(e.key==='ArrowRight')select(at+1,true)});
+select(0,false);
+</script></html>

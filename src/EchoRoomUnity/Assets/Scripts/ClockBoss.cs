@@ -1,13 +1,15 @@
 using System;
 
 namespace EchoRoom {
-public enum Art { None, Hand, Sweep, Reverse, Past, Rift, Feint, Bell, Hunt, Stop, Collapse }
+public enum Art { None, Hand, Sweep, Reverse, Past, Rift, Feint, Bell, Hunt, Stop, Collapse, Pollute, Toll, Chains, Invert, Consume, Erase, HealthRewind, Ram, Summon }
 
 [Serializable]
 public struct BossPose {
-    public float height, lean, bank, arms, coil;
-    public bool vanished;
-    public bool Valid {get{return height>=0 && height<=92 && Math.Abs(lean)<=30 &&
+    public float height, lean, bank, arms, coil,twist,summon;
+    public Point recoil;
+    public bool vanished,oriented,exposed;
+    public float heading;
+    public bool Valid {get{return summon>=0&&summon<=1&&Math.Abs(twist)<=1.001f&&recoil.Length<=1.001f&&Math.Abs(heading)<=12 && height>=0 && height<=92 && Math.Abs(lean)<=30 &&
         Math.Abs(bank)<=22 && arms>=0 && arms<=1 && coil>=0 && coil<=1;}}
 }
 
@@ -138,7 +140,7 @@ public partial class Battle {
         pose.height=32*Arch(Progress(t,1,20));
         pose.lean=-14*Arch(Progress(t,1,20))+26*Arch(Progress(t,39,57));
         pose.coil=.55f*Arch(Progress(t,24,40));
-        pose.arms=Ease(t,24,40)-Ease(t,51,59);
+        pose.arms=1-Ease(t,0,10)+Ease(t,24,40)-Ease(t,51,59);
         if(t==40)Play("skip");
     }
     public Point FeintCenter {get{return pattern==Art.Feint && age>=beat+26?counter:core;}}
@@ -147,6 +149,23 @@ public partial class Battle {
         return Bounds(echoes[hunt].tape.frames[index].Pos+huntOffset,116);
     }
     void ActMotion(){
+        if(pattern==Art.Ram){RushPose();return;}
+        if(pattern==Art.Summon){SummonPose();return;}
+        if(pattern==Art.HealthRewind){RewindPose();return;}
+        if(pattern==Art.Erase){
+            pose.arms=Ease(age,0,80)-Ease(age,beat-12,beat);
+            pose.lean=-16*pose.arms;
+            pose.coil=.5f*Ease(age,beat-40,beat);
+            if(age==beat-60)Play("chime");
+            return;
+        }
+        if(Ritual){
+            pose.arms=Ease(age,0,32)-Ease(age,beat-10,beat);
+            pose.lean=-7*pose.arms;
+            pose.bank=5*pose.arms*(float)Math.Sin(age*.06);
+            if(age==beat-60&&(pattern==Art.Pollute||pattern==Art.Consume))anchor=pos;
+            return;
+        }
         if(IsBlink && age<44){Blink();return;}
         switch(pattern){
             case Art.Hand: Vault();break;
@@ -170,7 +189,7 @@ public partial class Battle {
                 pose.height=91*Arch(t);
                 pose.arms=Ease(age,beat-44,beat-21)-Ease(age,beat-9,beat);
                 pose.lean=-10*Arch(t)+20*Arch(Progress(age,beat,beat+18));
-                pose.coil=.7f*Arch(Progress(age,beat,beat+18));
+                pose.coil=.42f*Arch(Progress(age,beat-53,beat-42))+.7f*Arch(Progress(age,beat,beat+18));
                 if(age==beat-40)Play("skip");
                 break;
             case Art.Rift:
@@ -201,23 +220,24 @@ public partial class Battle {
     Point Bounds(Point p,float inset){
         if(!roaming)return p.Clamp(inset);
         float x=720-inset-16,y=480-inset-16;
-        return new Point(480+Math.Max(-x,Math.Min(x,p.x-480)),320+Math.Max(-y,Math.Min(y,p.y-320)));
+        Point result=new Point(480+Math.Max(-x,Math.Min(x,p.x-480)),320+Math.Max(-y,Math.Min(y,p.y-320)));
+        return OutsideCover(result,inset==116?39:inset==52?26:12);
     }
     public int Stage {get{return bossHP*5<=rules.bossHP?3:bossHP*2<=rules.bossHP?2:1;}}
     public Art pattern,practice;
     public int age,beat,hunt=-1;
     public float facing;
     int stageAtStart=1,index,rest=78,round;
-    public static readonly string[] ArtNames={"추격","멈춰진 초침","시계 베기","시간 역행","과거의 처형","시간 균열","가짜 빈틈","종말의 종","잔재 사냥","시간 정지","시계 붕괴"};
+    public static readonly string[] ArtNames={"추격","멈춰진 초침","시계 베기","시간 역행","과거의 처형","시간 균열","가짜 빈틈","종말의 종","잔재 사냥","시간 정지","시계 붕괴","기억 오염","검은 종소리","망각의 사슬","반전된 기억","자아 침식","시간 말소","체력 역행","추의 강타","시계탑 소환"};
     static readonly Art[][] sequences={
-        new[]{Art.Hand,Art.Sweep,Art.Past,Art.Rift,Art.Bell},
-        new[]{Art.Feint,Art.Hunt,Art.Stop,Art.Sweep,Art.Rift,Art.Hand,Art.Past,Art.Bell},
-        new[]{Art.Reverse,Art.Collapse,Art.Feint,Art.Stop,Art.Hunt,Art.Sweep,Art.Bell,Art.Rift}
+        new[]{Art.Hand,Art.Summon,Art.Ram,Art.Sweep,Art.Past,Art.Rift,Art.Bell,Art.Ram,Art.Summon},
+        new[]{Art.Pollute,Art.Ram,Art.Toll,Art.Summon,Art.Feint,Art.Hunt,Art.Consume,Art.Stop,Art.Chains,Art.Sweep,Art.Rift,Art.Hand,Art.Past,Art.Bell},
+        new[]{Art.Erase,Art.Ram,Art.Consume,Art.Summon,Art.Reverse,Art.Chains,Art.Collapse,Art.Pollute,Art.Feint,Art.Toll,Art.Stop,Art.Hunt,Art.Sweep,Art.Bell,Art.Rift}
     };
     public const float SweepReach=270,HandRadius=114,RiftWidth=52;
     public float WaveRadius {get{return Math.Max(0,age-beat)*11;}}
     public bool TimeStopped {get{return pattern==Art.Stop&&age>=54&&age<beat;}}
-    public bool FrozenShot(Shot s){return TimeStopped||(pattern==Art.Reverse&&age>=62&&age<beat&&s.owner==-1);}
+    public bool FrozenShot(Shot s){return Stasis||(!s.green&&TimeStopped)||(pattern==Art.Reverse&&age>=62&&age<beat&&s.owner==-1);}
     public float Blade(int pass){
         float k=Math.Max(0,Math.Min(1,(age-beat-pass*48)/32f));
         return facing+(pass%2==0?1:-1)*(k*3.6f-1.8f);
@@ -238,25 +258,48 @@ public partial class Battle {
         double k=(p-Boss).Angle+PI/2+PI/12;
         return (int)Math.Floor((k+2*PI)/(PI/6))%12;
     }
-    public int EndAt {
+    // Count simulation ticks after the final impact, never during the windup.
+    public int OpeningTicks {
         get{
             switch(pattern){
+                case Art.Ram:case Art.Rift:return FPS;
+                case Art.Hand:case Art.Reverse:return FPS*3/2;
+                case Art.Bell:case Art.Collapse:case Art.Erase:case Art.HealthRewind:return FPS*2;
+                default:return 0;
+            }
+        }
+    }
+    public int LastImpact {get{return pattern==Art.Rift?Delay(4):pattern==Art.Collapse?Delay(11):beat;}}
+    public int OpeningLeft {
+        get{
+            int elapsed=age-LastImpact;
+            return midnight||elapsed<=0?0:Math.Max(0,OpeningTicks-elapsed+1);
+        }
+    }
+    public bool Exposed {get{return OpeningLeft>0;}}
+    public int EndAt {
+        get{
+            if(Ritual&&interrupted)return age;
+            switch(pattern){
                 case Art.Sweep:return beat+48*(Passes-1)+35;
-                case Art.Reverse:return beat+97;
-                case Art.Rift:return Delay(4)+15;
+                case Art.Ram:case Art.Hand:case Art.Reverse:case Art.Rift:case Art.Collapse:case Art.Erase:case Art.HealthRewind:
+                    return LastImpact+OpeningTicks;
                 case Art.Bell:return beat+156;
                 case Art.Hunt:return beat+66;
+                case Art.Chains:return beat+4*FPS;
                 case Art.Stop:return beat+32;
                 case Art.Feint:return beat+74;
-                case Art.Collapse:return Delay(11)+14;
                 default:return beat+19;
             }
         }
     }
     public string Tip {
         get{
+            if(Ritual)return RitualTip;
             switch(pattern){
-                case Art.Hand:return age<44?"시계문 이동  ·  금빛 문을 확인":age<beat?"뿌리 도약  ·  붉은 원에서 이탈":"착지  ·  반격 기회";
+                case Art.Ram:return age<beat-RushTicks?"돌진 경로에서 옆으로 이탈":"강타  ·  옆으로 구르기";
+                case Art.Summon:return age>=beat?"시계탑 파괴 가능":"손을 들어 시계탑 소환";
+                case Art.Hand:return age<44?"시계문 이동  ·  금빛 문을 확인":age<beat?"뿌리 도약  ·  시계판에서 이탈":"착지  ·  반격 기회";
                 case Art.Sweep:return age<beat-16?"진자 이동  ·  측면 베기 준비":"바늘을 점프로 넘기";
                 case Art.Past:return age<44?"기억의 문  ·  과거 위치로 이동":"3초 전 위치에서 벗어나기";
                 case Art.Rift:return "빛나는 선 사이로 이동";
@@ -266,30 +309,39 @@ public partial class Battle {
                 case Art.Hunt:return "잔재 "+(hunt+1).ToString("00")+" 경로 역주행  ·  결속으로 보호";
                 case Art.Stop:return TimeStopped?"시간 정지 · 탄 사이로 이동":"탄의 진행 방향 확인";
                 case Art.Collapse:return "12시부터 시계 방향으로 폭발";
+                case Art.HealthRewind:return age>=beat&&!rewindBlocked?"체력 복구  +"+restoredHP:rewindBlocked?"회복 저지 성공":Stasis?"시간 정지  ·  회복 예정 +"+PotentialHeal:
+                    "회복 저지  ·  직접 피해 "+interruptDamage+" / "+InterruptGoal;
+                case Art.Erase:return Sheltered?"엄폐 중  ·  발동까지 유지":"즉사  ·  청록 구역으로 이동 / 순간 구르기";
                 default:return "";
             }
         }
     }
     public void Practice(Art selected){
         if(!roaming||midnight||practice==selected)return;
-        pose=new BossPose();pattern=Art.None;practice=selected;age=0;rest=25;
+        bondLock=0;corruptionTarget=-1;drift=new Point();pose=new BossPose();pattern=Art.None;practice=selected;age=0;rest=25;
         shots.RemoveAll(s=>s.owner==-1);
     }
     const int HuntBeat=104;
     void StartArt(){
         if(stageAtStart!=Stage){stageAtStart=Stage;index=0;}
         Art[] seq=sequences[Stage-1];
-        pattern=practice!=Art.None?practice:seq[index++%seq.Length];
+        bool allowed=practice!=Art.None&&practice!=Art.HealthRewind&&Stage>=RequiredStage(practice);
+        pattern=allowed?practice:seq[index++%seq.Length];
+        if(!allowed&&IsRitual(pattern)&&ChooseEcho(Art.Pollute)<0)
+            pattern=seq[index++%seq.Length];
         round++;age=0;hunt=-1;anchor=pos;origin=core;facing=(pos-core).Angle;
+        ChooseRitual();
         if(pattern==Art.Hunt){
             for(int i=0;i<echoes.Count;i++){
                 Echo e=echoes[i];
-                if(!e.ended&&e.saved==0&&e.tape.frames.Count>frame+HuntBeat&&(hunt<0||e.tape.frames.Count>echoes[hunt].tape.frames.Count))hunt=i;
+                if(Active(e)&&e.tape.frames.Count>frame+HuntBeat&&(hunt<0||e.tape.frames.Count>echoes[hunt].tape.frames.Count))hunt=i;
             }
             if(hunt<0){pattern=Art.Past;if(practice==Art.Hunt)Say("남은 잔재 없음 · 과거의 처형으로 전환");}
         }
         beat=Stage==1?66:Stage==2?54:44;
         switch(pattern){
+            case Art.Ram:beat=86;PlanRush();break;
+            case Art.Summon:beat=90;landing=SummonSite();break;
             case Art.Hand:beat=86+(round*37)%91;break;
             case Art.Rift:
                 // Shift the entire five-line sequence away from the wall.
@@ -304,78 +356,137 @@ public partial class Battle {
             case Art.Reverse:beat=104;break;
             case Art.Stop:beat=117;break;
             case Art.Collapse:beat=70;break;
+            case Art.Erase:beat=210;break;
         }
+        if(Ritual)PlanRitual();
         PlanMotion();
         if(!IsBlink)Play("phase");
     }
-    void Pursue(float speed){
+    // Smooth only the displayed upper body. The weapon, damage and timing
+    // remain on the combat clock even during a quick change of direction.
+    void FinishPose(){
+        BossPose prev=frame>0?record.frames[frame-1].bossPose:new BossPose();
+        if(Exposed){
+            // Plant the roots and keep the impact facing even if the player circles.
+            float weight=Ease(age-LastImpact,0,8)*Ease(OpeningLeft,0,10);
+            pose.exposed=true;
+            pose.oriented=prev.oriented;
+            pose.heading=prev.heading;
+            pose.lean=22*weight;
+            pose.coil=.64f*weight;
+            return;
+        }
+        float target=pattern==Art.Ram?facing:pattern==Art.Summon?(landing-core).Angle:(pos-core).Angle;
+        if(pattern==Art.Sweep){
+            int pass=Math.Max(0,Math.Min(Passes-1,(age-beat+15)/48));
+            target=Blade(pass);
+        }
+        float diff=target-prev.heading;
+        float turn=(float)Math.Atan2(Math.Sin(diff),Math.Cos(diff));
+        float limit=pattern==Art.Sweep?.15f:.098f;
+        float angle=prev.heading+Math.Max(-limit,Math.Min(limit,turn*.34f));
+        pose.oriented=true;
+        pose.heading=!prev.oriented||prev.vanished?target:(float)Math.Atan2(Math.Sin(angle),Math.Cos(angle));
+        pose.arms=prev.arms+Math.Max(-.13f,Math.Min(.13f,pose.arms-prev.arms));
+        pose.bank=prev.bank+Math.Max(-3f,Math.Min(3f,pose.bank-prev.bank));
+        pose.lean=prev.lean+Math.Max(-3f,Math.Min(3f,pose.lean-prev.lean));
+    }
+    Point drift;
+    void Pursue(int remaining){
         Point delta=pos-core;
-        float bias=delta.Length>225?0.22f:delta.Length<145?2.12f:1.3f;
-        core=Bounds(core+Point.Dir(delta.Angle+(round%2==0?bias:-bias))*speed,116);
+        float distance=delta.Length;
+        float near=1-Progress((int)distance,125,178);
+        float far=Progress((int)distance,185,277);
+        float bias=1.32f+.83f*near-1.1f*far;
+        float speed=(2.1f+1.8f*far)*Ease(remaining,0,10);
+        Point desired=Point.Dir(delta.Angle+(round%2==0?bias:-bias))*speed;
+        drift+=(desired-drift)*.28f;
+        Point before=core;
+        core=Bounds(core+drift,116);
+        drift=core-before;
+        pose.lean=drift.Length*2;
+        pose.bank=(round%2==0?-1:1)*drift.Length*(1-far)*2;
     }
     void StepClock(){
         pose=new BossPose();
+        if(TryHealthRewind()){RewindPose();return;}
+        if(pattern==Art.HealthRewind&&rewindBlocked&&age<beat)age=beat;
         if(pattern!=Art.None&&age>=EndAt){
-            rest=Stage==1?66:Stage==2?48:34;
-            age=0;pattern=Art.None;
+            // Heavy moves have already paid their recovery time.
+            rest=pattern==Art.Bell?0:OpeningTicks>0?24:Stage==1?66:Stage==2?48:34;
+            age=0;pattern=Art.None;corruptionTarget=-1;
         }
         if(pattern==Art.None){
             if(rest-->0){
                 int recovery=Stage==1?50:Stage==2?36:27;
-                if(round==0 || rest<=recovery)Pursue((pos-core).Length>280?3.9f:2.1f);
+                if(round==0 || rest<=recovery)Pursue(rest);
                 return;
             }
-            StartArt();
+            drift=new Point();StartArt();
         }else age++;
-        ActMotion();
+        if(Exposed){
+            if(age==LastImpact+1)Play("chime");
+            return;
+        }
+        // The wave can still reach the far wall after the boss gets up.
+        if(pattern==Art.Bell&&age>beat+OpeningTicks)Pursue(EndAt-age);
+        else ActMotion();
         if(pattern==Art.Hunt)anchor=echoes[hunt].tape.frames[Math.Min(frame,echoes[hunt].tape.frames.Count-1)].Pos;
         if(age==beat-12)Play("tick");
     }
     bool Inside(Point p,float height){
         float d=(p-core).Length;
         switch(pattern){
-            case Art.Hand:return age==beat&&(p-anchor).Length<=HandRadius;
-            case Art.Past:return age==beat&&(p-anchor).Length<=108;
-            case Art.Feint:return (age==beat&&d<=155)||(age==beat+59&&d<=256);
+            case Art.Hand:return age==beat&&(p-anchor).Length<=HandRadius&&!Obstructed(anchor,p);
+            case Art.Past:return age==beat&&(p-anchor).Length<=108&&!Obstructed(anchor,p);
+            case Art.Feint:return ((age==beat&&d<=155)||(age==beat+59&&d<=256))&&!Obstructed(core,p);
             case Art.Sweep:
                 int pass=(age-beat)/48;
-                if(age<beat||pass>=Passes||(age-beat)%48>32||height>=25||d>SweepReach)return false;
+                if(age<beat||pass>=Passes||(age-beat)%48>32||height>=25||d>SweepReach||Obstructed(core,p))return false;
                 return Math.Cos((p-core).Angle-Blade(pass))>=Math.Cos(.075+9/Math.Max(d,45));
             case Art.Rift:
                 for(int i=0;i<5;i++)if(age==Delay(i)&&Math.Abs((Vertical?p.x:p.y)-Lane(i))<=RiftWidth/2)return true;
                 return false;
-            case Art.Bell:return age>=beat&&height<25&&Math.Abs(d-WaveRadius)<=12;
+            case Art.Bell:return age>=beat&&height<25&&Math.Abs((p-landing).Length-WaveRadius)<=12&&!Obstructed(landing,p);
             case Art.Collapse:return age==Delay(Sector(p));
         }
         return false;
     }
     void Strike(){
+        if(pattern==Art.Ram){RushStrike();return;}
+        if(pattern==Art.Summon){SummonTurret();return;}
+        if(pattern==Art.HealthRewind)return;
+        if(pattern==Art.Erase){Erase();return;}
+        if(Ritual){RitualStrike();return;}
+        if(Exposed&&pattern!=Art.Bell)return;
         if(pattern==Art.None){
             if(rest==28&&frame>100){
                 for(int i=-1;i<=1;i++){
                     Point dir=Point.Dir((pos-core).Angle+i*.27);
-                    shots.Add(new Shot{owner=-1,pos=core+dir*48,v=dir*(2.8f*rules.bossSpeed/100)});
+                    if(!Obstructed(core,core+dir*48))shots.Add(new Shot{owner=-1,pos=core+dir*48,v=dir*(2.8f*rules.bossSpeed/100)});
                 }
             }
             return;
         }
         if(age==beat)Play(pattern==Art.Bell?"bell":"land");
         if(pattern==Art.Reverse||pattern==Art.Stop){
-            if(age==0||age==23||age==43)Ring(16,facing+age*.022,pattern==Art.Reverse?205:172);
+            if(age==0||age==23||age==43)Ring(16,facing+age*.022,pattern==Art.Reverse?205:172,pattern);
             if(age==beat&&pattern==Art.Reverse)foreach(Shot s in shots)if(s.owner==-1)s.returning=true;
             return;
         }
         if(pattern==Art.Hunt){
             Echo e=echoes[hunt];
             if(age>=beat&&(age-beat)%30==0&&!e.ended&&e.saved==0){
-                if(e.bound){Say("결속으로 잔재 보호");Play("restore");}
+                if(Obstructed(core,e.body.Pos)){Say("엄폐로 잔재 보호");Play("restore");}
+                else if(e.bound){Say("결속으로 잔재 보호");Play("restore");}
                 else Interfere(e,false);
             }
             return;
         }
         if(stageAtStart==3&&age==beat-22)Ring(10,facing,125);
-        if(Inside(pos,lift))Hurt(ArtNames[(int)pattern],rules.bossDamage);
-        foreach(Echo e in echoes)if(!e.ended&&e.saved==0&&Inside(e.body.Pos,e.body.lift))Interfere(e,false);
+        if(Inside(pos,lift))SkillHit();
+        if(Stage>=2&&OpeningTicks>0)
+            foreach(Echo e in echoes)if(Active(e)&&Inside(e.body.Pos,e.body.lift))Interfere(e,false);
     }
 }
 }

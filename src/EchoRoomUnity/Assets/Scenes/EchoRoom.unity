@@ -49,13 +49,31 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   view: {fileID: 202}
   rules:
-    playerHP: 3
+    playerHP: 100
     bossHP: 15000
-    damage: 10
-    bossDamage: 1
-    enemyDamage: 1
-    echoDamage: 10
-    rate: 8
+    damage: 86
+    echoDamage: 36
+    bossDamage: 100
+    enemyDamage: 100
+    power:
+      hand: 34
+      sweep: 25
+      past: 30
+      rift: 28
+      bell: 35
+      feint: 26
+      counter: 33
+      reverse: 29
+      stop: 27
+      collapse: 35
+      mark: 31
+      bullet: 12
+      charger: 16
+      turret: 14
+      ram: 32
+      lastStand: 28
+    reloadSeconds: 1.25
+    rate: 3
     move: 220
     weak: 5
     bossSpeed: 100
@@ -65,7 +83,10 @@ MonoBehaviour:
     markDuration: 5
     rescueMinTime: 20
     loopDuration: 60
+    returnSeconds: 10
     invincible: 0
+    autoAim: 0
+    knockback: 100
 --- !u!1 &200
 GameObject:
   m_ObjectHideFlags: 0
