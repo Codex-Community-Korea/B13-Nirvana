@@ -18,8 +18,6 @@ public partial class Battle {
     int trailStart,trailEnd;
     public bool PortalVisible {get{return IsBlink && age<46;}}
     bool IsBlink {get{return pattern==Art.Hand || pattern==Art.Past || pattern==Art.Hunt || pattern==Art.Stop;}}
-    public float BlinkBlend {get{return IsBlink ? Ease(age,20,38) : 1;}}
-    public Point CameraTarget {get{return PortalVisible ? Mix(origin,portal,BlinkBlend) : core;}}
     public bool InFlight {get{return pose.height>27 || pose.vanished;}}
     public bool Rewinding {get{return pattern==Art.Reverse && age>=62 && age<beat;}}
     public bool Vaulting {get{return pattern==Art.Hand && age>=beat-31 && age<beat;}}

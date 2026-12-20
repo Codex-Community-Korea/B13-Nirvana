@@ -213,7 +213,7 @@ public partial class Battle {
         }else if(move.Length>0)pos+=Point.Dir(move.Angle)*(rules.move/60f);
         pos=Bounds(pos,42);
         if(!InFlight&&(pos-core).Length<60)pos=core+Point.Dir((pos-core).Angle)*60;
-        aim=(target-pos).Angle;
+        aim=((tracking?core:target)-pos).Angle;
         Frame body=Body;body.bossAt=core;body.bossPose=pose;body.tracking=tracking;
         body.fire=trigger&&rollFrame==0&&frame>=next;
         record.frames.Add(body);
@@ -364,7 +364,8 @@ public partial class Battle {
     // Simulation clock is independent of camera projection and display refresh rate.
     public string Tick(Point motion,Point target,bool fire,bool quick,bool three=false,bool jump=false,bool tracking=false){
         if(roaming&&!midnight)StepClock();
-        Player(motion,tracking?core:target,fire,quick,three,jump,tracking);Allies();MoveShots(true);
+        // Preserve the view direction for a forward roll even with auto-aim active.
+        Player(motion,target,fire,quick,three,jump,tracking);Allies();MoveShots(true);
         enemies.RemoveAll(e=>e.hp<=0);
         if(bossHP>0){if(!midnight)Attacks();if(phase&&(!roaming||!midnight))Brands();}
         Resolve();frame++;

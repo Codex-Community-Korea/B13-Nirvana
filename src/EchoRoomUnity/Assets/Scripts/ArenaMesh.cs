@@ -365,7 +365,10 @@ public sealed partial class ArenaMesh {
             Border(b.Map(w.pos),44,44,2,0xff8957);
         if(b.bossHP>0){
             if(b.roaming&&!b.midnight)Warning(b);
+            // Tag only the boss mesh for the free camera's sight-line cutout.
+            sightOccluder=freeView;
             Titan(f,b.phase,b.midnight,b.weak,three,b.core);
+            sightOccluder=false;
         }
         foreach(Enemy e in b.enemies){
             float w=e.Turret?32:e.wait>0?29:24;
@@ -443,7 +446,7 @@ public sealed partial class ArenaMesh {
     }
     public void Build(Battle game,bool three,int time,List<Record> replay,bool follow=false){
         vertices.Clear();colors.Clear();triangles.Clear();uvs.Clear();
-        sceneGame=game;anim=time;isReplay=replay!=null;
+        sceneGame=game;anim=time;isReplay=replay!=null;freeView=follow&&!isReplay;
         rootStep=new Point();
         if(!isReplay && game!=null && game.record.frames.Count>=2)
             rootStep=game.core-game.record.frames[game.record.frames.Count-2].bossAt;

@@ -8,7 +8,7 @@ public sealed partial class ArenaMesh {
     readonly List<Vector3> uvs=new List<Vector3>(75000);
     Matrix4x4 model;
     int anim,layer;
-    bool isReplay;
+    bool isReplay, freeView, sightOccluder;
     Battle sceneGame;
     const int Black=0x211d25,Leather=0x49332e,Brass=0xc18a4c,Trim=0xffcf7e,Bone=0xfde5c4;
     const float Tau=Mathf.PI*2;
@@ -18,6 +18,7 @@ public sealed partial class ArenaMesh {
         model=Matrix4x4.TRS(World(p,h),Quaternion.Euler(0,90+aim*Mathf.Rad2Deg,0),Vector3.one*Unit);
     }
     void Vertex(Vector3 p,Color32 tint,Vector3 uv){
+        if(sightOccluder)tint.a=0;
         vertices.Add(model.MultiplyPoint3x4(p));colors.Add(tint);uvs.Add(uv);
     }
     void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,int color,float light=1,

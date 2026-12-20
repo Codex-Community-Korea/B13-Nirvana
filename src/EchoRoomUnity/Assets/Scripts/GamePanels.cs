@@ -91,11 +91,11 @@ public partial class EchoGame {
         Point dir=Forward(yaw);
         Point delta=game.core-game.pos;
         float along=Mathf.Clamp(dir.x*delta.x+dir.y*delta.y,95,370);
-        Point target=locked?game.CameraTarget:game.pos+dir*along;
-        Vector3 screen=view.WorldToScreenPoint(ArenaMesh.World(target,locked?63+game.pose.height:26));
+        Point target=autoAim?game.core:game.pos+dir*along;
+        Vector3 screen=view.WorldToScreenPoint(ArenaMesh.World(target,autoAim?63+game.pose.height:26));
         float x=screen.x/scale-left,y=height-screen.y/scale;
-        int tint=locked?Yellow:Light;
-        if(!(locked&&game.pose.vanished)&&screen.z>0&&x>-left+18&&x<1084&&y>height*.1f+20&&y<height-24){
+        int tint=autoAim?Yellow:Light;
+        if(!(autoAim&&game.pose.vanished)&&screen.z>0&&x>-left+18&&x<1084&&y>height*.1f+20&&y<height-24){
             for(int i=-1;i<=1;i+=2){
                 Fill(x+10*i-4,y-1,8,2,tint);
                 Fill(x-1,y+10*i-4,2,8,tint);
@@ -118,10 +118,10 @@ public partial class EchoGame {
         foreach(Enemy e in game.enemies)Dot(e.pos,6,Hot);
         foreach(Shot shot in game.shots)if(shot.owner<0)Dot(shot.pos,2,shot.owner==-2?Hot:0xffb869);
         foreach(Echo e in game.echoes)if(!e.ended)Dot(e.body.Pos,4,0x8598ce);
-        for(int i=1;i<=3;i++)Dot(game.pos+Forward(Heading)*(i*21),3,Light);
+        for(int i=1;i<=3;i++)Dot(game.pos+Forward(yaw)*(i*21),3,Light);
         Dot(game.pos,7,Blue);
         Fill(u,z-36,186,33,Dark,.86f);
-        Center(u,z-37,186,locked?"Q   보스 고정 해제":"Q   보스 고정",15,locked?Yellow:Blue);
+        Center(u,z-37,186,autoAim?"Q   자동 조준 켜짐":"Q   자동 조준 꺼짐",15,autoAim?Yellow:Blue);
     }
     void Hud(float left){
         Battle b=game;float y=height*.05f-18;
@@ -183,7 +183,7 @@ public partial class EchoGame {
         if(mode==Mode.Intro||mode==Mode.Finale){
             Fill(0,height/2-76,1102,152,Dark,.88f);
             Center(0,height/2-39,1102,mode==Mode.Intro?"LOOP    "+b.Loop.ToString("00")+" / 07":b.bossHP==0?"시간을 넘어섰습니다":"시간이 멈췄습니다",32,Blue);
-            Center(0,height/2+18,1102,ThirdPerson&&mode==Mode.Intro?"마우스로 시점 조절    ·    왼쪽 버튼 연사    ·    Q 보스 고정":b.Loop==1?"노란 약점을 조준하고 마우스 왼쪽을 길게 누르세요.":"잔재에 다가가면 간섭을 해제합니다.",19);
+            Center(0,height/2+18,1102,ThirdPerson&&mode==Mode.Intro?"마우스 360° 회전    ·    왼쪽 버튼 연사    ·    Q 자동 조준":b.Loop==1?"노란 약점을 조준하고 마우스 왼쪽을 길게 누르세요.":"잔재에 다가가면 간섭을 해제합니다.",19);
         }
         if(mode==Mode.Replay||mode==Mode.Rewind)Center(0,v,1102,(mode==Mode.Replay?"전체 기록 ×4":"시간 되감기")+"     ENTER 건너뛰기",22,Blue);
     }
@@ -196,8 +196,8 @@ public partial class EchoGame {
         float y=Window("카메라 설정",350);
         Text(460,y,520,"마우스 감도     "+sensitivity.ToString("0.00")+"×",18,Blue);
         sensitivity=GUI.HorizontalSlider(new Rect(460,y+45,520,24),sensitivity,.2f,2.5f);
-        Text(460,y+82,520,"마우스 회전    ·    휠 확대 / 축소    ·    Q 또는 휠 클릭 고정",16,Muted);
-        if(Button(460,y+122,520,"시점과 감도 초기화")){yaw=game==null?0:ToBoss;orbit=0;pitch=30;zoom=8;sensitivity=1;}
+        Text(460,y+82,520,"마우스 360° 회전    ·    휠 거리    ·    Q / 휠 클릭 자동 조준",16,Muted);
+        if(Button(460,y+122,520,"시점과 감도 초기화")){yaw=0;pitch=30;zoom=8;sensitivity=1;}
         if(Button(460,y+184,520,"확인",true)){
             PlayerPrefs.SetFloat(Key+"sensitivity",sensitivity);
             PlayerPrefs.Save();video=false;
@@ -207,7 +207,7 @@ public partial class EchoGame {
         if(help){
             float y=Window("플레이 방법",610);
             string[] hints={"WASD 이동   ·   마우스 왼쪽 버튼을 길게 눌러 연사",
-                "3D 추적   마우스 시점   /   휠 거리   /   Q 또는 휠 클릭 보스 고정",
+                "마우스 360° 회전   /   휠 거리   /   Q 또는 휠 클릭 자동 조준",
                 "SPACE 점프로 낮은 탄 회피   /   SHIFT 구르기","한 루프 안에 노란 약점을 노려 보스를 처치하세요.","사망하거나 시간이 끝나면 과거의 나와 함께 도전합니다.","잔재가 피격되면 사격과 각인이 잠시 멈춥니다.","사망 시점에 간섭을 막으면 잔재가 구원됩니다.","보스 체력이 절반이 되면 과거의 위치를 공격합니다.","F1 루프 넘기기     F2 저장     F3 불러오기     F4 무적"};
             for(int i=0;i<hints.Length;i++)Text(460,y+i*44,532,hints[i],15,i%2==0?Blue:Light);
             if(Button(460,y+419,520,"닫기",true))help=false;

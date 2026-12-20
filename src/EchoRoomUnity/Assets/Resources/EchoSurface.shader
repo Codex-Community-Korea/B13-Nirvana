@@ -15,6 +15,7 @@ Shader "EchoRoom/Faceted" {
    #pragma target 3.0
    #include "UnityCG.cginc"
    sampler2D _Player,_PlayerBack,_Warden,_Forest;
+   float3 _SightTarget;
    struct Input { float4 pos:POSITION; float4 color:COLOR; float3 uv:TEXCOORD0; };
    struct Varyings { float4 pos:SV_POSITION; float4 color:COLOR; float3 uv:TEXCOORD0; float3 world:TEXCOORD1; };
    Varyings vert(Input i) {
@@ -27,6 +28,18 @@ Shader "EchoRoom/Faceted" {
       return o;
    }
    fixed4 frag(Varyings i):SV_Target {
+      // Fade the section of the boss blocking the player without tilting the view.
+      if(i.color.a<.5){
+         float3 ray=_SightTarget-_WorldSpaceCameraPos;
+         float3 eye=i.world-_WorldSpaceCameraPos;
+         float t=dot(eye,ray)/max(dot(ray,ray),.001);
+         if(t<1){
+            float radius=length(eye-t*ray)/max(t,.1);
+            float fade=(1-smoothstep(.82,1.85,radius))*smoothstep(0,.08,1-t);
+            float noise=frac(52.982*frac(dot(floor(i.pos.xy),float2(.06711,.00584))));
+            clip(noise-fade*.96);
+         }
+      }
       float k=i.uv.z;
       float3 c=i.color.rgb;
       float2 uv=i.uv.xy;

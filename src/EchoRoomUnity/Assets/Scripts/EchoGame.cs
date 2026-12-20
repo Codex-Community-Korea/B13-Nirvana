@@ -18,22 +18,12 @@ public partial class EchoGame : MonoBehaviour {
     int[] choices;
     int longest;
     float clock,accumulator,slow,hitStop;
-    bool paused,help,video,muted,quick,armed,jump,locked,captured;
+    bool paused,help,video,muted,quick,armed,jump,autoAim,captured;
     bool mobileRun;
-    float yaw,orbit,pitch=30,zoom=8,sensitivity=1;
+    float yaw,pitch=30,zoom=8,sensitivity=1;
     bool InCombat {get{return mode==Mode.Play||mode==Mode.Intro;}}
     bool ThirdPerson {get{return InCombat;}}
     bool PointerFree {get{return Input.GetKey(KeyCode.LeftAlt)||Input.GetKey(KeyCode.RightAlt);}}
-    float ToBoss {get{return (game.core-game.pos).Angle*Mathf.Rad2Deg+90;}}
-    float FocusDirection {
-        get{
-            if(!game.PortalVisible)return ToBoss;
-            float source=(game.origin-game.pos).Angle*Mathf.Rad2Deg;
-            float exit=(game.portal-game.pos).Angle*Mathf.Rad2Deg;
-            return Mathf.LerpAngle(source,exit,game.BlinkBlend)+90;
-        }
-    }
-    float Heading {get{return locked?FocusDirection+orbit:yaw;}}
     static Point Forward(float degrees){return Point.Dir((degrees-90)*Mathf.Deg2Rad);}
     void Capture(bool value){
         if(value==captured&&(!value||Cursor.lockState==CursorLockMode.Locked))return;
@@ -44,53 +34,31 @@ public partial class EchoGame : MonoBehaviour {
     void Look(){
         bool was=captured;
         Capture(ThirdPerson&&!Frozen&&!PointerFree&&Application.isFocused);
-        if(!ThirdPerson){locked=false;return;}
+        if(!ThirdPerson){autoAim=false;return;}
         if(!captured)return;
-        if(Input.GetKeyDown(KeyCode.Q)||Input.GetMouseButtonDown(2)){
-            yaw=Heading;locked=!locked;orbit=0;
-        }
+        if(Input.GetKeyDown(KeyCode.Q)||Input.GetMouseButtonDown(2))autoAim=!autoAim;
         if(!was)return;
-        float dx=Input.GetAxisRaw("Mouse X")*2.2f*sensitivity;
-        if(locked)orbit=Mathf.Clamp(orbit+dx,-35,35);
-        else yaw=Mathf.Repeat(yaw+dx,360);
-        pitch=Mathf.Clamp(pitch-Input.GetAxisRaw("Mouse Y")*1.65f*sensitivity,16,65);
-        zoom=Mathf.Clamp(zoom-Input.mouseScrollDelta.y*.7f,5.5f,13);
+        RotateView(Input.GetAxisRaw("Mouse X"),Input.GetAxisRaw("Mouse Y"),Input.mouseScrollDelta.y);
+    }
+    void RotateView(float dx,float dy,float scroll){
+        yaw=Mathf.Repeat(yaw+dx*2.2f*sensitivity,360f);
+        pitch=Mathf.Clamp(pitch-dy*1.65f*sensitivity,16,65);
+        zoom=Mathf.Clamp(zoom-scroll*.7f,5.5f,13);
     }
     Point Relative(Point axes){
         if(!ThirdPerson)return axes;
-        float direction=locked?FocusDirection:yaw;
-        return Forward(direction)*(-axes.y)+Forward(direction+90)*axes.x;
+        return Forward(yaw)*(-axes.y)+Forward(yaw+90)*axes.x;
     }
     void FollowCamera(){
+        // Targeting never drives the camera, including during a time gate or leap.
         Vector3 player=ArenaMesh.World(game.pos,0);
-        Vector3 boss=ArenaMesh.World(game.CameraTarget,0);
-        Quaternion turn=Quaternion.Euler(0,Heading,0);
-        Vector3 forward=turn*Vector3.forward;
-        float range=(boss-player).magnitude;
-        float distance=zoom+.8f;
-        Vector3 focus;
-        if(locked){
-            focus=Vector3.Lerp(player,boss,.4f);
-            // Reserve the lower edge for the player's feet at steep angles and close zoom.
-            float radians=pitch*Mathf.Deg2Rad;
-            distance=Mathf.Max(zoom+1,4+.4f*range*(Mathf.Cos(radians)+Mathf.Sin(radians)/.36f));
-        }else{
-            focus=player+forward*(zoom*Mathf.Lerp(.34f,.26f,Mathf.InverseLerp(30,60,pitch)));
-        }
-        // Raise the angle when the central clock stands between the player and camera.
-        float behind=Vector3.Dot(player-boss,forward);
-        float side=Mathf.Abs(Vector3.Dot(player-boss,turn*Vector3.right));
-        float obstruction=Mathf.Clamp01(behind)*Mathf.Clamp01(2.9f-side)*Mathf.Clamp01(5-range);
-        float angle=Mathf.Lerp(pitch,Mathf.Max(pitch,63),obstruction);
-        focus.y=(locked?1.38f:1.08f)+game.lift*ArenaMesh.Unit*.23f;
-        float rise=game.pose.height*ArenaMesh.Unit;
-        if(locked){
-            distance+=rise*.74f;
-            focus.y+=rise*.28f;
-        }
+        Vector3 forward=Quaternion.Euler(0,yaw,0)*Vector3.forward;
+        Vector3 focus=player+forward*(zoom*Mathf.Lerp(.34f,.26f,Mathf.InverseLerp(30,60,pitch)));
+        focus.y=1.08f+game.lift*ArenaMesh.Unit*.23f;
         view.fieldOfView=60;
-        view.transform.rotation=Quaternion.Euler(angle,Heading,0);
-        view.transform.position=focus-view.transform.forward*distance;
+        view.transform.rotation=Quaternion.Euler(pitch,yaw,0);
+        view.transform.position=focus-view.transform.forward*(zoom+.8f);
+        surface.SetVector("_SightTarget",player+Vector3.up*(.86f+game.lift*ArenaMesh.Unit));
     }
     Rules draft;
     int playerNow,bossNow;
@@ -152,8 +120,8 @@ public partial class EchoGame : MonoBehaviour {
         view.orthographicSize=size;
         view.fieldOfView=Mathf.Atan(size/(49.5f-10*room*Mathf.Cos(a*Mathf.Deg2Rad)))*2*Mathf.Rad2Deg;
     }
-    Point Aim(){
-        return locked?game.core:game.pos+Forward(yaw)*5000;
+    Point ViewTarget(){
+        return game.pos+Forward(yaw)*5000;
     }
     void Sound(string cue){
         if(cue=="hurt")hitStop=.056f;
@@ -191,7 +159,7 @@ public partial class EchoGame : MonoBehaviour {
     void Next(){
         game=new Battle(rules,history,mobileRun);game.sound=Sound;game.Practice(training);
         game.aim=(game.core-game.pos).Angle;
-        yaw=orbit=0;locked=false;
+        yaw=0;autoAim=false;
         SetMode(Mode.Intro);slow=hitStop=0;Sound("restore");
     }
     void End(string reason,bool skip){
@@ -268,7 +236,7 @@ public partial class EchoGame : MonoBehaviour {
             if(!captured)armed=false;
             if(Input.GetMouseButtonDown(0)&&captured)armed=true;
             if(Input.GetMouseButtonUp(0))armed=false;
-            if(mode==Mode.Intro){game.aim=(Aim()-game.pos).Angle;if(clock>=1.5f){bool held=armed;SetMode(Mode.Play);armed=held;}return;}
+            if(mode==Mode.Intro){game.aim=((autoAim?game.core:ViewTarget())-game.pos).Angle;if(clock>=1.5f){bool held=armed;SetMode(Mode.Play);armed=held;}return;}
             if(Input.GetKeyDown(KeyCode.Space))jump=true;
             if(Input.GetKeyDown(KeyCode.LeftShift)||Input.GetKeyDown(KeyCode.RightShift))quick=true;
             if(hitStop>0){hitStop-=dt;return;}
@@ -276,7 +244,7 @@ public partial class EchoGame : MonoBehaviour {
             accumulator+=dt*60*(slow>0?.25f:1);slow-=dt;
             while(accumulator>=1&&mode==Mode.Play){
                 accumulator--;
-                string result=game.Tick(Relative(move),Aim(),armed&&Input.GetMouseButton(0),quick,true,jump,locked);quick=jump=false;
+                string result=game.Tick(Relative(move),ViewTarget(),armed&&Input.GetMouseButton(0),quick,true,jump,autoAim);quick=jump=false;
                 if(game.phaseAt==game.frame-1)slow=.5f;
                 if(result!="")End(result,false);
             }

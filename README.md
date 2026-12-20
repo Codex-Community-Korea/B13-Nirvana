@@ -22,15 +22,15 @@
 
 | 조작 | 기능 |
 | --- | --- |
-| WASD · 마우스 · 휠 | 이동 · 시점 · 거리 |
-| 좌클릭 · Q | 연사 · 보스 고정 |
+| WASD · 마우스 · 휠 | 이동 · 360° 자유 회전 · 거리 |
+| 좌클릭 · Q | 연사 · 자동 조준 |
 | Space · Shift | 점프 · 구르기 |
 | P · V · Esc | 데모 설정 · 카메라 설정 · 일시정지 |
 
-크로노 이터는 시계문을 건너고, 잔재의 녹화 경로를 거슬러 올라가며, 자신이 움직인 길도 되감습니다. **잔재 4명과 시작 → P → 패턴 → 잔재 사냥 → 설정 적용**으로 직접 확인할 수 있습니다. Q로 보스에 시점을 고정합니다.
+크로노 이터는 시계문을 건너고, 잔재의 녹화 경로를 거슬러 올라가며, 자신이 움직인 길도 되감습니다. **잔재 4명과 시작 → P → 패턴 → 잔재 사냥 → 설정 적용**으로 직접 확인할 수 있습니다. Q 또는 휠 클릭으로 보스 자동 조준을 켜도 마우스로 360° 자유롭게 둘러볼 수 있습니다.
 
 ### 개발 및 원화
 
 - [Unity 프로젝트와 빌드 방법](src/EchoRoomUnity/README.md) · Unity 6.3 LTS 6000.3.12f1
 - [기존 웹 프로토타입](https://github.com/Codex-Community-Korea/B13-Nirvana/tree/prototype) · [원화 3종](https://github.com/Codex-Community-Korea/B13-Nirvana/tree/0d96e0049b9a96a03f8237497a03445000ba07ff/assets)
-- [실행용 ZIP](builds/EchoRoom-Windows-x64.zip) SHA-256 `3569bf917f5f29905ca8f309540e8b15ea35f0ab0b33b49d1d53ec43f119f588`
+- [실행용 ZIP](builds/EchoRoom-Windows-x64.zip) SHA-256 `24a3aa0395c31fe8db148efe40dd4ec0e6b0990cb681f8955f08e99e399b822e`
