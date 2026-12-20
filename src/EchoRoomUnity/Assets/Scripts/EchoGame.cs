@@ -7,8 +7,6 @@ namespace EchoRoom {
 [ExecuteAlways, RequireComponent(typeof(MeshFilter),typeof(MeshRenderer))]
 public partial class EchoGame : MonoBehaviour {
     public Camera view;
-    public bool perspective=true;
-    [Range(45,80)] public float inclination=60;
     public Rules rules=new Rules();
     enum Mode { Title, Intro, Play, Rewind, Report, Finale, Replay, Result }
     Mode mode;
@@ -21,10 +19,10 @@ public partial class EchoGame : MonoBehaviour {
     int longest;
     float clock,accumulator,slow,hitStop;
     bool paused,help,video,muted,quick,armed,jump,locked,captured;
-    bool follow=true,mobileRun;
+    bool mobileRun;
     float yaw,orbit,pitch=30,zoom=8,sensitivity=1;
     bool InCombat {get{return mode==Mode.Play||mode==Mode.Intro;}}
-    bool ThirdPerson {get{return perspective&&follow&&InCombat;}}
+    bool ThirdPerson {get{return InCombat;}}
     bool PointerFree {get{return Input.GetKey(KeyCode.LeftAlt)||Input.GetKey(KeyCode.RightAlt);}}
     float ToBoss {get{return (game.core-game.pos).Angle*Mathf.Rad2Deg+90;}}
     float Heading {get{return locked?ToBoss+orbit:yaw;}}
@@ -96,6 +94,7 @@ public partial class EchoGame : MonoBehaviour {
         arena=new ArenaMesh();
         surface=new Material(Resources.Load<Shader>("EchoSurface")){hideFlags=HideFlags.DontSave};
         surface.SetTexture("_Player",Resources.Load<Texture2D>("player"));
+        surface.SetTexture("_PlayerBack",Resources.Load<Texture2D>("player-back"));
         surface.SetTexture("_Warden",Resources.Load<Texture2D>("boss"));
         surface.SetTexture("_Forest",Resources.Load<Texture2D>("background"));
         GetComponent<MeshFilter>().sharedMesh=arena.mesh;
@@ -103,14 +102,11 @@ public partial class EchoGame : MonoBehaviour {
         if(Application.isPlaying){
             Application.targetFrameRate=120;
             if(PlayerPrefs.HasKey(Key+"rules"))JsonUtility.FromJsonOverwrite(PlayerPrefs.GetString(Key+"rules"),rules);
-            perspective=PlayerPrefs.GetInt(Key+"3D",perspective?1:0)==1;
-            inclination=PlayerPrefs.GetFloat(Key+"angle",inclination);
-            follow=PlayerPrefs.GetInt(Key+"follow",1)==1;
             sensitivity=PlayerPrefs.GetFloat(Key+"sensitivity",1);
             typeface=Font.CreateDynamicFontFromOSFont(new string[]{"Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR","Arial"},21);
             speaker=gameObject.AddComponent<AudioSource>();speaker.playOnAwake=false;
         }
-        PositionCamera();arena.Build(null,perspective,0,null);
+        PositionCamera();arena.Build(null,true,0,null);
     }
     void Release(UnityEngine.Object obj){
         if(obj==null)return;
@@ -126,10 +122,10 @@ public partial class EchoGame : MonoBehaviour {
     void PositionCamera(){
         bool title=Application.isPlaying&&mode==Mode.Title;
         view.rect=!Application.isPlaying?new Rect(0,0,1,1):title?new Rect(.345f,.02f,.655f,.89f):new Rect(0,.015f,.766f,.885f);
-        float a=perspective?inclination:90;
-        view.orthographic=!perspective;
+        const float a=60;
+        view.orthographic=false;
         if(ThirdPerson&&game!=null){FollowCamera();return;}
-        if(title&&perspective){
+        if(title){
             view.fieldOfView=40;
             view.transform.position=new Vector3(3.8f,2.25f,-10.7f);
             view.transform.LookAt(new Vector3(0,1.75f,0));
@@ -144,12 +140,7 @@ public partial class EchoGame : MonoBehaviour {
         view.fieldOfView=Mathf.Atan(size/(49.5f-10*room*Mathf.Cos(a*Mathf.Deg2Rad)))*2*Mathf.Rad2Deg;
     }
     Point Aim(){
-        if(ThirdPerson)return locked?game.core:game.pos+Forward(yaw)*5000;
-        Ray ray=view.ScreenPointToRay(Input.mousePosition);
-        // Shooting and boss weak point share the same horizontal reference plane.
-        float height=(game!=null&&game.midnight?18f:perspective?36f:16f)*ArenaMesh.Unit;
-        float distance=(height-ray.origin.y)/ray.direction.y;
-        return ArenaMesh.FromWorld(ray.GetPoint(distance));
+        return locked?game.core:game.pos+Forward(yaw)*5000;
     }
     void Sound(string cue){
         if(cue=="hurt")hitStop=.056f;
@@ -173,13 +164,13 @@ public partial class EchoGame : MonoBehaviour {
     }
     void StartGame(bool demo){
         history.Clear();
-        mobileRun=perspective;
+        mobileRun=true;
         if(demo)history.AddRange(Battle.Samples(rules.loopDuration,mobileRun));
         Next();
     }
     void Next(){
         game=new Battle(rules,history,mobileRun);game.sound=Sound;game.Practice(training);
-        if(perspective&&follow)game.aim=(game.core-game.pos).Angle;
+        game.aim=(game.core-game.pos).Angle;
         yaw=orbit=0;locked=false;
         SetMode(Mode.Intro);slow=hitStop=0;Sound("restore");
     }
@@ -223,7 +214,7 @@ public partial class EchoGame : MonoBehaviour {
     }
     void Update(){
         if(!view||arena==null)return;
-        if(!Application.isPlaying){PositionCamera();arena.Build(null,perspective,0,null);return;}
+        if(!Application.isPlaying){PositionCamera();arena.Build(null,true,0,null);return;}
         PositionCamera();
         if(Input.GetKeyDown(KeyCode.Escape)){
             if(video)video=false;else if(draft!=null)draft=null;else if(help)help=false;
@@ -244,7 +235,7 @@ public partial class EchoGame : MonoBehaviour {
         List<Record> paths=null;
         if(mode==Mode.Replay){paths=replay;f=(int)(clock*240);}
         if(mode==Mode.Rewind){paths=rewind;f=Mathf.Max(0,(int)((1-clock*.5f)*(game.record.frames.Count-1)));}
-        arena.Build(mode==Mode.Title?null:game,perspective,f,paths,ThirdPerson);
+        arena.Build(mode==Mode.Title?null:game,true,f,paths,ThirdPerson);
     }
     readonly List<Record> rewind=new List<Record>();
     void Advance(float dt){
@@ -254,18 +245,18 @@ public partial class EchoGame : MonoBehaviour {
             if(Input.GetKeyDown(KeyCode.F4))rules.invincible=!rules.invincible;
             bool skip=Input.GetKeyDown(KeyCode.F1);
             if(skip||Input.GetKeyDown(KeyCode.R)){End("quit",skip);return;}
-            if(ThirdPerson&&!captured)armed=false;
-            if(Input.GetMouseButtonDown(0)&&(ThirdPerson?captured:view.pixelRect.Contains(Input.mousePosition)))armed=true;
+            if(!captured)armed=false;
+            if(Input.GetMouseButtonDown(0)&&captured)armed=true;
             if(Input.GetMouseButtonUp(0))armed=false;
-            if(mode==Mode.Intro){if(ThirdPerson)game.aim=(Aim()-game.pos).Angle;if(clock>=1.5f){bool held=armed;SetMode(Mode.Play);armed=held;}return;}
-            if(Input.GetKeyDown(KeyCode.Space)){if(perspective)jump=true;else quick=true;}
-            if(perspective&&(Input.GetKeyDown(KeyCode.LeftShift)||Input.GetKeyDown(KeyCode.RightShift)))quick=true;
+            if(mode==Mode.Intro){game.aim=(Aim()-game.pos).Angle;if(clock>=1.5f){bool held=armed;SetMode(Mode.Play);armed=held;}return;}
+            if(Input.GetKeyDown(KeyCode.Space))jump=true;
+            if(Input.GetKeyDown(KeyCode.LeftShift)||Input.GetKeyDown(KeyCode.RightShift))quick=true;
             if(hitStop>0){hitStop-=dt;return;}
             var move=new Point((Input.GetKey(KeyCode.D)?1:0)-(Input.GetKey(KeyCode.A)?1:0),(Input.GetKey(KeyCode.S)?1:0)-(Input.GetKey(KeyCode.W)?1:0));
             accumulator+=dt*60*(slow>0?.25f:1);slow-=dt;
             while(accumulator>=1&&mode==Mode.Play){
                 accumulator--;
-                string result=game.Tick(Relative(move),Aim(),armed&&Input.GetMouseButton(0),quick,perspective,jump,ThirdPerson&&locked);quick=jump=false;
+                string result=game.Tick(Relative(move),Aim(),armed&&Input.GetMouseButton(0),quick,true,jump,locked);quick=jump=false;
                 if(game.phaseAt==game.frame-1)slow=.5f;
                 if(result!="")End(result,false);
             }

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace EchoRoom {
 // Local model coordinates are measured in recording units. Positive Z is forward.
-// Texture 1 = player, 2 = boss, 3 = ground, 4 = horizon, 5 = distant stone, 6 = sky.
+// Texture 1 = player, 2 = boss, 3 = ground, 4 = horizon, 5 = distant stone, 6 = sky, 7 = player rear.
 public sealed partial class ArenaMesh {
     readonly List<Vector3> uvs=new List<Vector3>(75000);
     Matrix4x4 model;
@@ -56,10 +56,15 @@ public sealed partial class ArenaMesh {
     }
     Vector3 ClothUV(Vector3 p,int skin,bool back){
         if(back){
-            float u=skin==1?.515f:.48f;
-            return V(u+p.x*(skin==1?.0045f:.0013f),.39f+p.y*(skin==1?.006f:.002f),skin);
+            if(skin==1)return RearUV(p);
+            return V(.48f+p.x*.0013f,.39f+p.y*.002f,skin);
         }
         return skin==1?V(.495f-p.x/56f,.052f+p.y/56f,skin):V(.564f-p.x/132f,.026f+p.y/126f,skin);
+    }
+    Vector3 RearUV(Vector3 p){
+        // Rear photograph: keep the central seam centered on x=0.
+        // The hood tip corresponds to the top of the original silhouette.
+        return V(.5f+p.x*.0136f,.043f+p.y*.0172f,7);
     }
     void Band(int skin,float y,float w,float depth,float y2,float w2,float depth2,int tint,
               float folds=0,float rag=0,float lean=0,float lean2=0,int n=20){
@@ -69,7 +74,7 @@ public sealed partial class ArenaMesh {
             float ripple=1+folds*Mathf.Sin(7*r+anim*.053f);
             Vector3 b=V(w*s*ripple,y-rag*(i%2)*(.74f+.25f*Mathf.Cos(r*3)),depth*c*ripple+lean);
             Vector3 e=V(w2*s,y2,depth2*c+lean2);
-            bool back=c<-.12f;
+            bool back=skin==1?Mathf.Cos(r-Mathf.PI/n)<0:c<-.12f;
             Quad(a,b,e,d,tint,.83f+.14f*s+.06f*Mathf.Cos(7*r),ClothUV(a,skin,back),ClothUV(b,skin,back),ClothUV(e,skin,back),ClothUV(d,skin,back));
             a=b;d=e;
         }
@@ -80,6 +85,31 @@ public sealed partial class ArenaMesh {
             Vector3 a=Polar(size,0,i*Tau/18),b=Polar(size,0,(i+1)*Tau/18);
             a.z*=.71f;b.z*=.71f;
             Quad(Vector3.zero,a,b,Vector3.zero,0x36221f);
+        }
+    }
+    void BackCloak(float gait,int tint){
+        // A continuous flared cape with a rounded hem and gentle cloth motion.
+        // Widths and image-space heights follow the supplied rear artwork.
+        const int segments=20;
+        float[] heights={37,33,29,23,16,10};
+        float[] halfWidths={8.1f,11.4f,10.6f,11.2f,12.1f,13.0f};
+        float[] depths={7.5f,8.7f,9.0f,9.9f,11.4f,12.1f};
+        Vector3 CapePoint(int row,int col){
+            float a=Mathf.PI*.39f+Mathf.PI*1.22f*col/segments;
+            float t=row/(float)(heights.Length-1);
+            float swing=t*(gait*3.6f+Mathf.Sin(anim*.09f)*.8f);
+            float fold=Mathf.Sin(a*9+anim*.025f)*.55f*t;
+            float hem=row==heights.Length-1?3.6f*Mathf.Abs(Mathf.Sin(a)):0;
+            return V(Mathf.Sin(a)*halfWidths[row],heights[row]+hem,
+                Mathf.Cos(a)*depths[row]-swing+fold);
+        }
+        for(int row=0;row<heights.Length-1;row++){
+            for(int i=0;i<segments;i++){
+                Vector3 a=CapePoint(row,i),b=CapePoint(row,i+1);
+                Vector3 c=CapePoint(row+1,i+1),d=CapePoint(row+1,i);
+                float light=.94f+.06f*Mathf.Sin(i*Mathf.PI/segments);
+                Quad(a,b,c,d,tint,light,RearUV(a),RearUV(b),RearUV(c),RearUV(d));
+            }
         }
     }
     void Pilgrim(Point p,float aim,int col,bool ghost,bool dodge,Frame pose){
@@ -125,9 +155,10 @@ public sealed partial class ArenaMesh {
         }
         Band(1,18,8,5.6f,34,7,5,tint,.08f,4);
         Band(1,24,7,5.8f,26,7,5.7f,0xffd7af);
-        // Layered travelling cloak, cut open in front with articulated tails at the back.
+        // Keep the front fabric strips and use a single curved cape on the rear.
         for(int i=0;i<13;i++){
             float a=.8f+i*.39f;
+            if(Mathf.Cos(a)<0)continue;
             float trail=2+gait*5+Mathf.Sin(anim*.09f+i)*1.4f;
             Vector3 l=Polar(8,35,a-.28f),r=Polar(8,35,a+.28f);
             Vector3 end=Polar(11,9+Mathf.Cos(4*a)*3,a)-V(0,0,trail);
@@ -135,6 +166,7 @@ public sealed partial class ArenaMesh {
             Quad(l,r,mid,end,tint,.9f,V(.36f,.64f,1),V(.45f,.66f,1),V(.45f,.34f,1),V(.37f,.29f,1));
             if(i%3==0)Rod(l,end,.38f,.08f,metal,4);
         }
+        BackCloak(gait,tint);
         Band(1,31,11.5f,7.3f,39,6,5.7f,tint,.08f,3);
         Band(1,36,8.6f,7.4f,40,6,5.8f,tint);
         Band(1,40,6,6,45,5,5,Bone);
@@ -146,11 +178,7 @@ public sealed partial class ArenaMesh {
             Quad(cheek,brow,chin,V(3*i,42,6.3f),Bone,i<0?.76f:1);
             Rod(V(3*i,44.8f,6.6f),V(.52f*i,43.5f,7.2f),.48f,.29f,Black,5);
             Rod(V(5.7f*i,41,3),V(0,49,5),.43f,.22f,metal,5);
-            Rod(V(8*i,34,-4),V(0,30,-7.5f),.4f,.39f,metal,5);
-            Rod(V(0,30,-7.5f),V(3*i,26,-8.7f),.47f,.44f,metal,4);
-            Rod(V(3*i,26,-8.7f),V(0,21,-10),.44f,.15f,metal,4);
         }
-        Orb(V(0,26,-11f-gait*3),1.45f,2.2f,ghost?Cyan:Trim);
         Bell(V(5,36,5.5f),1.3f,4);
         if(ghost||dodge||pose.lift>0)Ring(p,13+pose.lift*.12f,2.6f,dodge?2.2f:1.2f,col,24);
     }

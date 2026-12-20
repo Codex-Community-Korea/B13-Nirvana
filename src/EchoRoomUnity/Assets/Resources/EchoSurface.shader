@@ -1,6 +1,7 @@
 Shader "EchoRoom/Faceted" {
  Properties {
     _Player("Masked pilgrim",2D)="white"{}
+    _PlayerBack("Pilgrim rear reference",2D)="white"{}
     _Warden("Bell keeper",2D)="white"{}
     _Forest("Ash forest",2D)="white"{}
  }
@@ -13,7 +14,7 @@ Shader "EchoRoom/Faceted" {
    #pragma fragment frag
    #pragma target 3.0
    #include "UnityCG.cginc"
-   sampler2D _Player,_Warden,_Forest;
+   sampler2D _Player,_PlayerBack,_Warden,_Forest;
    struct Input { float4 pos:POSITION; float4 color:COLOR; float3 uv:TEXCOORD0; };
    struct Varyings { float4 pos:SV_POSITION; float4 color:COLOR; float3 uv:TEXCOORD0; float3 world:TEXCOORD1; };
    Varyings vert(Input i) {
@@ -33,7 +34,11 @@ Shader "EchoRoom/Faceted" {
         float4 ink=k<1.5?tex2D(_Player,uv):tex2D(_Warden,uv);
         c*=lerp(float3(.19,.145,.15),ink.rgb,ink.a)*1.48;
       }
-      if(k>.5&&k<1.5&&i.color.b>i.color.r*1.2)c=c*float3(.42,.95,1.28)+float3(.018,.18,.24);
+      if(k>6.5&&k<7.5){
+        float4 ink=tex2D(_PlayerBack,uv);
+        c*=lerp(float3(.19,.145,.15),ink.rgb,ink.a)*1.48;
+      }
+      if((k>.5&&k<1.5||k>6.5&&k<7.5)&&i.color.b>i.color.r*1.2)c=c*float3(.42,.95,1.28)+float3(.018,.18,.24);
       if(k>2.5&&k<3.5){
         c*=tex2D(_Forest,uv).rgb;
         c*=.89+.18*tex2D(_Forest,frac(uv*6)*.4+.3).g;

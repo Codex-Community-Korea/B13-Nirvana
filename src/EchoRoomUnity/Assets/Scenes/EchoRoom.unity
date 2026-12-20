@@ -48,8 +48,6 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier:
   view: {fileID: 202}
-  perspective: 1
-  inclination: 60
   rules:
     playerHP: 3
     bossHP: 15000
