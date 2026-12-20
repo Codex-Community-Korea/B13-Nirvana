@@ -6,7 +6,15 @@
 |---|---|---|
 | B조 | B13 | Nirvana |
 
-## Echo Room · 일곱 번째의 나
+## echoes · Unity 최종본
+
+[최종 프로젝트 ZIP 다운로드](https://github.com/Codex-Community-Korea/B13-Nirvana/raw/refs/heads/main/builds/echoes.zip) · [소스와 조작법](src/echoes/README.md)
+
+ZIP을 풀고 Unity Hub에서 `echoes` 폴더를 추가하세요. Unity 6.3 LTS `6000.3.12f1`에서 `Assets/Scenes/EchoRoom.unity`를 열고 Play를 누르세요. 타이틀에서 **플레이**를 선택하면 오프닝이 시작됩니다.
+
+보스 2·3페이즈 전환 컷신과 일반·히든 엔딩이 포함되어 있습니다. 아래 Windows 실행 파일은 이전 데모 버전입니다.
+
+## Echo Room · 일곱 번째의 나 (기존 데모)
 
 60초 동안 보스를 쓰러뜨리세요. 죽을 때마다 이전 전투의 내가 잔재로 돌아옵니다. 최대 7번의 루프를 함께 싸울 수 있습니다.
 
